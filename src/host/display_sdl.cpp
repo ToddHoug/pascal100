@@ -67,11 +67,20 @@ SdlDisplay::~SdlDisplay() {
 // whenever a Window's renderer is null, so the next frame the board draws opens a fresh window.
 // SDL itself is not torn down (inited_ stays true), so a rebuild needs no re-init.
 void SdlDisplay::destroyWindow(Window& win) {
+    if (win.window) drainTicks_ = kDrainTicks;  // the event loop must turn to take it away
     if (win.texture)  { SDL_DestroyTexture(win.texture);   win.texture  = nullptr; }
     if (win.renderer) { SDL_DestroyRenderer(win.renderer); win.renderer = nullptr; }
     if (win.window)   { SDL_DestroyWindow(win.window);     win.window   = nullptr; }
     win.texW = win.texH = 0;
     win.pendingClose = false;
+}
+
+// Whether any board's window is up. closeWindow() erases what it destroys, but a Window whose
+// SDL_CreateWindowAndRenderer failed can sit in the map with no window, so ask the handles.
+bool SdlDisplay::hasWindow() const {
+    for (const auto& [owner, win] : windows_)
+        if (win.window) return true;
+    return false;
 }
 
 // Tear down only the windows the operator clicked shut at a stopped prompt (host/display.h).
@@ -86,6 +95,22 @@ void SdlDisplay::closeWindow() {
             win.closedWhileStopped = true;
         }
     }
+}
+
+// DISPLAY CLOSE: every window goes now, and each slot stays, marked, so a board that draws
+// again (a terminal's cursor blink) does not open its window before the next run
+// (reopenClosed). A window the operator shut alone while the guest ran keeps that mark.
+void SdlDisplay::closeUntilRun() {
+    for (auto& [owner, win] : windows_) {
+        destroyWindow(win);
+        if (!win.shutByOperator) win.closedWhileStopped = true;
+    }
+}
+
+// The guest is about to run: the windows closed at the prompt or by DISPLAY CLOSE come back
+// on their board's next frame.
+void SdlDisplay::reopenClosed() {
+    for (auto& [owner, win] : windows_) win.closedWhileStopped = false;
 }
 
 // Close every window and forget every Owner -- CONFIG LOAD replaces the backplane wholesale
@@ -434,8 +459,7 @@ void SdlDisplay::setRunning(bool running) {
     running_ = running;
     // RUN brings back the windows closed at the prompt (closeWindow). Not the ones closed
     // alone while the guest ran (Window::shutByOperator): those stay shut until a reload.
-    if (running)
-        for (auto& [owner, win] : windows_) win.closedWhileStopped = false;
+    if (running) reopenClosed();
     for (auto& [owner, win] : windows_) applyTitle(win);
 }
 
@@ -527,6 +551,7 @@ void SdlDisplay::pollEvents() {
     // before SDL_Init. The run loop asks every slice, including on machines that have
     // no video board at all and will never open one.
     if (!inited_) return;
+    if (drainTicks_ > 0) --drainTicks_;  // this turn takes a destroyed window off the screen
 
     // Windows whose picture must be put back after the drain (one entry each, deduped). A raw
     // Window* is stable -- the map node does not move -- and only closeWindow()/closeAllWindows()

@@ -309,7 +309,11 @@ console, as before.
 window, and the guest keeps running: closing one user's terminal does not stop the others. That
 line stays connected to nothing until you load the machine again. The close box of the last open
 window stops the guest, as `Ctrl-E` does, and the window stays open for `RUN`. A window that you
-close at the `pascal100>` prompt stays closed until you type `RUN`.
+close at the `pascal100>` prompt stays closed until you type `RUN`. The monitor command
+`DISPLAY CLOSE` closes every window in the same way.
+
+Under `--mcp`, the close box of a window always works as at the prompt. The window stays closed
+until the next `run`, `start` or `step`, and the guest does not stop.
 
 ### Copy from a terminal window
 

@@ -68,8 +68,12 @@ public:
         return q;
     }
 
+    bool hasWindow() const override;  // a board's window is up (the --mcp idle tick asks)
+    bool needsService() const override { return hasWindow() || drainTicks_ > 0; }
     void closeWindow() override;      // close only the windows the operator clicked shut
     void closeAllWindows() override;  // close every window (CONFIG LOAD replaces the machine)
+    void closeUntilRun() override;    // DISPLAY CLOSE: every window, shut until the next run
+    void reopenClosed() override;     // the next run: open again what was closed until it
 
 private:
     // Everything one board's window owns. Held by value in windows_ (a std::map, so the node
@@ -179,6 +183,12 @@ private:
 
     bool inited_        = false;  // SDL_Init done -- once per PROCESS, not per window
     bool quitRequested_ = false;  // operator asked to stop the guest; see takeQuitRequest()
+
+    // Event-loop turns still owed after a window was destroyed (needsService). On macOS a
+    // destroyed window leaves the screen only when the event loop runs again. Ten turns are
+    // half a second at the --mcp idle tick, which is ample.
+    static constexpr int kDrainTicks = 10;
+    int                  drainTicks_ = 0;
 
     // Where the next window opens, so a machine's second video board does not land on top of
     // the first (issue #234). Tiled left-to-right across the usable desktop, wrapping to a new

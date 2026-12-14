@@ -98,6 +98,9 @@ public:
     // Machine (src/main.cpp). Null everywhere it is not set -- a headless build, a
     // test, an -c script -- and the run loop then never asks.
     static void setDisplay(Display* d);
+    // The injected display, for the other front end that drives a Machine: the --mcp server
+    // (mcp/server.cpp) services the window between its requests. Null where it is null above.
+    static Display* display();
 
 private:
     // ---- NUMBER BASE (Patrick, 2026-07-11; was open finding F3) ----
