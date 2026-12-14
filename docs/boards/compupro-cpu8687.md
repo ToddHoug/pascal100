@@ -64,8 +64,8 @@ modes**: timer 0 mode 2 (SYSTICK), timer 1 mode 0 (DELAY), timer 2 mode 3 (BAUD)
   (`Bus::ioRead16`). The card asserts sXTRQ* on every cycle except INTA (manual p. 20). A board
   that answers SIXTN* moves both bytes in one I/O cycle, with one I/O wait state. Otherwise the
   card runs two byte cycles, port then port + 1, at 4 clocks more, with a wait state on each.
-  A word at an odd port, or at the card's own ports, is always two byte cycles. No board in
-  pascal100 answers SIXTN* on an I/O cycle yet.
+  A word at an odd port, or at the card's own ports, is always two byte cycles. The CADzilla
+  answers SIXTN* at its ACRTC data port.
 - **The card's own ports decode A8-A15**, and a bus decode must use A0-A7 only (`board.h`).
   So they are not bus decodes. The card's `AddressTranslator`, which is in place only while its
   own 8086 runs, claims them (`ownsIo`). The I/O cycle still runs on the S-100 bus: observers,

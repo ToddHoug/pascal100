@@ -71,7 +71,8 @@ The bus calls them only for an even address. The same three functions serve a me
 and an I/O cycle: `c.type` tells which. A board that decodes both kinds, and answers SIXTN\* on
 only one of them, must check `c.type` (the PC Video answers on memory only). For I/O, the even
 byte is the even port and the odd byte is the port after it. The `memory` board's
-`sixteen_bit` property is the memory example.
+`sixteen_bit` property is the memory example. The `cadzilla` board, which answers at its ACRTC
+data port only, is the I/O example.
 
 ## The registry-wide test
 
