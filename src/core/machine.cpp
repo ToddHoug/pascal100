@@ -297,7 +297,8 @@ constexpr char     kMagic[8]     = {'A', 'L', 'T', 'R', 'S', 'N', 'P', '1'};
 // 10: the `2sio` 6850 keeps its internal power-on reset (altairsim #938).
 // 11: the `cadzilla` board is back: its ACRTC keeps the Pr06/Pr0C/Pr0D bits that RPR reads
 //     back, and its host bus width (the DACK* strap and the mode latched at reset).
-constexpr uint32_t kFormatVersion = 11;
+// 12: the `cadzilla` ACRTC keeps the silence after an AREA stop (until ABT).
+constexpr uint32_t kFormatVersion = 12;
 
 // The format in which each board's state last changed in a way that a length check cannot
 // see. RESTORE does not trust such a board's section in an older file; the board starts at
@@ -308,7 +309,7 @@ uint32_t stateSince(const std::string& type) {
     static const struct {
         const char* type;
         uint32_t    since;
-    } kRows[] = {{"acr", 2}, {"sol", 2}, {"sbc", 3}, {"ss1", 8}, {"cadzilla", 11}, {"z80", 6},
+    } kRows[] = {{"acr", 2}, {"sol", 2}, {"sbc", 3}, {"ss1", 8}, {"cadzilla", 12}, {"z80", 6},
                  {"cpu286", 9}, {"2sio", 10}};
     for (const auto& row : kRows)
         if (type == row.type) return row.since;

@@ -841,7 +841,7 @@ CADzilla: an HD63484 ACRTC graphics board with a Bt453 RAMDAC and 2 MB of fixed 
 | Key | Kind | Default | Legal | Meaning |
 |---|---|---|---|---|
 | `port` | int | `0x70` | `0x0` .. `0xF8` | I/O base -- one 8-port block: BASE the ACRTC address/status, BASE+1 the MODE register, BASE+2 the ACRTC data/FIFO port, BASE+4..+7 the Bt453. A multiple of 8; default 70 |
-| `mode` | enum | `1024x768` | `640x480` \| `800x600` \| `1024x768` | The monitor: a fixed-frequency VESA raster the ACRTC's picture is placed in by its HDS/VDS. 640x480, 800x600 or 1024x768 (default) |
+| `mode` | enum | `1024x768` | `640x480` \| `800x600` \| `1024x768` | The monitor: a fixed-frequency raster with the board's own timing, the ACRTC's picture placed in it by its HDS/VDS. 640x480, 800x600 or 1024x768 (default, 64 MHz) |
 | `draw_rate` | enum | `full` | `full` \| `real` | Drawing speed. full: each ACRTC command completes at once. real: each command takes its HD63484 data-sheet time, and the write FIFO fills as on the real board |
 | `host_bus` | enum | `8` | `8` \| `16` | SW1-6: the ACRTC's host bus width, which the chip reads at reset. 8 (default, SW1-6 on): 8-bit MPU mode. 16 (SW1-6 off): 16-bit MPU mode, for a 16-bit transfer at BASE+2. A change takes effect at the next reset |
 | `io_decode` | enum | `8` | `8` \| `16` | SW1-7: the I/O address the board decodes. 8 (default, SW1-7 off): A0-A7 only. 16 (SW1-7 on): A8-A15 must also be 00 |
