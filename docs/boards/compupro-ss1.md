@@ -289,11 +289,18 @@ The SS-1 manual (pp.1-2, 5, 8-10, 87-89) gives every switch:
   slave, which the single-slave cascade never does. **Automatic EOI** (ICW4 D1) and **poll mode**
   (OCW3 P) are not modelled; the manual's own sample program uses neither, and Intel advises
   against auto-EOI in a cascade. In **edge-triggered** mode a VI-line edge is sensed at the card's
-  next poll rather than the instant it moves (level-triggered, the SS-1 default, is exact).
+  next poll rather than the instant it moves (level-triggered, the SS-1 default, is exact). A
+  timer OUT's rising edge is not missed between polls: the card asks the 8253 for a rise since
+  its last sample (`Intel8253::roseBetween`), so a **mode 2** rate generator, whose OUT is low
+  for only one 2 MHz tick, interrupts each period.
   An edge request lasts only while its line stays high. A line that falls before the acknowledge
   removes the request, as on the real chip. An acknowledge with no request gives the **default
-  IR7**: a CALL to the slave's IR7 address, with no ISR bit set on the slave. The board claims
-  the INTA cycle only while the master drives INT, so the default IR7 does not occur from the bus.
+  IR7**: a CALL (or, in 8086 mode, the type) of the slave's IR7, with no ISR bit set. The board
+  claims the INTA cycle while the master drives INT, and also while the board still drives pin 73
+  for a master request that has gone. That happens flat out, where the 8253 counts host time: a
+  timer OUT can fall after the CPU saw INT and before anything re-drove the pin. Without the
+  claim, the bus would float, an 8086 would take vector FFh, and pin 73 would stay up. With the
+  UART's legacy `interrupt = int` jumper as the only reason for pin 73, the board does not claim.
 - **Do not put an SS-1 (with its 8259As programmed) and an 88-VI in the same machine.** Both watch
   the VI lines and both claim the IntAck cycle, which is genuine bus contention — the contention
   detector reports it. A machine picks one interrupt controller.
@@ -337,7 +344,9 @@ bare chips and over the bus: the ICW init sequence and MCS-80/85 CALL address, p
 and fully-nested in-service blocking, the EOI variants and priority rotation, edge- vs
 level-triggered request sensing, the 8086 single vector byte, and the master/slave cascade. On the
 bus: a timer terminal count and a UART RxRDY each interrupt through the cascade (returning the
-slave's CALL vector over three INTA cycles), the master prioritizes an S-100 VI line (returning
+slave's CALL vector over three INTA cycles), a timer request that falls after pin 73 was seen
+gives the default IR7 and drops the pin, a mode 2 rate generator in edge mode interrupts each
+period between two samples that both read high, the master prioritizes an S-100 VI line (returning
 the master's vector), VI7 reaches the CPU through slave IR0 and the cascade, slave IR6 waits for
 TxEN, an interrupt **actually vectors a running CPU** to the CALL target, the board
 never asserts `PHANTOM*`, and a snapshot carries the 8259A registers and in-service state.
