@@ -10,6 +10,30 @@ register, the bit or the command that was wrong.
 
 ---
 
+## Unreleased
+
+**New: a serial mouse, `mouse`.** A unit connected to `mouse` is a Microsoft, Logitech or Mouse
+Systems serial mouse that the guest reads through its own driver. A window named by
+`window=WIN` moves it, and so do the `MOUSE` command and the MCP `mouse` tool.
+
+**Fixed: a window moved the mouse in the pixels of the screen, not of the picture.** On a
+CADzilla machine, whose `cad0` window shows the 1024x768 picture scaled to the window, a sweep
+of the host pointer across the picture moved the pointer of the ddcz86 GSX-86 driver in DR Draw
+only part of the way, and the two pointers drifted apart. The motion is now divided by the scale
+of the picture in the window, the letterbox and the `crt` stretch included: a sweep across the
+picture is 1024 steps, whatever size the window is.
+
+**New: `capture=on` for a mouse.** `mouse?window=cad0&capture=on` makes the window hold the
+pointer, as a PC emulator does. A click in the window grabs the pointer, and that click is not
+sent. While it is held, the pointer is hidden and all of its motion goes to the guest, so you
+can push the guest's pointer against an edge. Ctrl+Alt lets go, and so does a focus change, the
+guest stopping, or the guest turning the mouse off. Only a mouse that the guest has turned on
+(RTS and DTR) is grabbed, so a click at the CP/M prompt, before a program reads the mouse, does
+not hide the pointer. A banner over the picture, a line on the terminal and the start of the
+window title (`[Ctrl+Alt releases mouse]`) say how to let go. `MOUSE <id>:<u> CAPTURE ON|OFF`
+and the `capture` argument of the MCP `mouse` tool change it. Without it, a window moves the
+mouse as before.
+
 ## 0.5.0
 
 **0.5.0 adds `FAULT`, which makes a sector of a disk bad to test the retry code of a guest. It

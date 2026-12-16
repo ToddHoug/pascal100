@@ -391,8 +391,11 @@ answers to. What belongs here is why a few of them are shaped the way they are:
   sends the next one when the guest has read the last. On a unit at the wrong frame it sends
   **nothing** and says why once: a real receiver would get bad characters, and making those up
   would give the guest a fault the operator cannot see. A window moves it only while it has
-  focus and the pointer is inside it, with no capture. The `MOUSE` command and the MCP `mouse`
-  tool move it too.
+  focus and the pointer is inside it, one step for each pixel of the picture however the window
+  is scaled. With `capture=on` a click instead grabs the pointer (SDL's relative mouse mode)
+  until Ctrl+Alt, a focus change or the guest turning the mouse off, so the guest's own pointer
+  can be pushed against an edge. Only a mouse the guest has powered is grabbed.
+  The `MOUSE` command and the MCP `mouse` tool move it too.
 
 A device that is not there does **not** silently become a `NullStream` — it is an error, and `serial:` lists the ports that *are* on the host, because a cable that enumerated under a different name is ten minutes of a person doubting the simulator.
 

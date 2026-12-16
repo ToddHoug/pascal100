@@ -79,8 +79,9 @@ std::string encodeMousePacket(MouseProtocol p, int dx, int dy, uint8_t buttons, 
 }
 
 bool MouseStream::parse(const std::string& query, MouseProtocol& proto,
-                        std::vector<std::string>& windows, std::string& err) {
-    proto = MouseProtocol::Microsoft;
+                        std::vector<std::string>& windows, bool& capture, std::string& err) {
+    proto   = MouseProtocol::Microsoft;
+    capture = false;
     windows.clear();
     if (query.empty()) return true;
     if (query[0] != '?') {
@@ -113,8 +114,15 @@ bool MouseStream::parse(const std::string& query, MouseProtocol& proto,
                 bool dup = false;
                 for (const auto& w : windows) dup = dup || sameName(w, val);
                 if (!dup) windows.push_back(val);
+            } else if (key == "capture") {
+                if (val == "on") capture = true;
+                else if (val == "off") capture = false;
+                else {
+                    err = "mouse: capture is on or off, not '" + val + "'";
+                    return false;
+                }
             } else {
-                err = "mouse: unknown option '" + key + "' (protocol, window)";
+                err = "mouse: unknown option '" + key + "' (protocol, window, capture)";
                 return false;
             }
         }
@@ -124,8 +132,8 @@ bool MouseStream::parse(const std::string& query, MouseProtocol& proto,
     return true;
 }
 
-MouseStream::MouseStream(MouseProtocol proto, std::vector<std::string> windows)
-    : proto_(proto), windows_(std::move(windows)) {
+MouseStream::MouseStream(MouseProtocol proto, std::vector<std::string> windows, bool capture)
+    : proto_(proto), windows_(std::move(windows)), capture_(capture) {
     // The newest line that names a window takes it (see the header).
     for (MouseStream* other : s_live)
         for (const auto& w : windows_) {
@@ -152,6 +160,10 @@ std::string MouseStream::doDescribe() const {
         s += sep;
         s += "window=" + w;
         sep = '&';
+    }
+    if (capture_) {
+        s += sep;
+        s += "capture=on";
     }
     return s;
 }
@@ -350,6 +362,9 @@ std::string MouseStream::stateText() const {
     s += "windows   ";
     if (windows_.empty()) s += "none (MOUSE and the MCP tool move it)";
     for (size_t i = 0; i < windows_.size(); ++i) s += (i ? ", " : "") + windows_[i];
+    s += "\ncapture   ";
+    s += capture_ ? "on (a click in a window grabs the pointer; Ctrl+Alt lets go)"
+                  : "off (a window moves it while the pointer is inside)";
     s += "\npower     ";
     if (proto_ == MouseProtocol::MouseSystems) s += "on (a Mouse Systems mouse has its own)";
     else if (powered()) s += "on (RTS and DTR are on)";

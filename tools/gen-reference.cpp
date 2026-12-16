@@ -287,7 +287,7 @@ const char* commandSummary(const std::string& n) {
     if (n == "DISCONNECT") return "Shortcut for CONNECT <id>:<u> null: unplug the endpoint.";
     if (n == "CONSOLE") return "Shortcut for SHOW CONSOLE and SET CONSOLE.";
     if (n == "CONNECT") return "Attach a serial unit to an endpoint (console, socket, file, ...).";
-    if (n == "MOUSE") return "Move a serial mouse, press its buttons, or choose the windows that move it.";
+    if (n == "MOUSE") return "Move a serial mouse, press its buttons, choose the windows that move it, or let them capture the pointer.";
     if (n == "RESET") return "Reset the machine, keeping RAM (RESET CPU resets just the processor).";
     if (n == "POWER") return "Power-cycle the machine -- the only thing that clears RAM.";
     if (n == "TRACE") return "Log every bus cycle while the machine runs.";
@@ -720,7 +720,8 @@ void cheatsheet(const std::string& dir) {
          "| `terminal` | a window the simulator draws itself (SDL builds). "
          "`?emulation=vt100\\|adm3a\\|vt52\\|h19`, `?size=COLSxROWS`. |\n"
          "| `mouse` | a serial mouse the guest reads: `?protocol=microsoft\\|logitech\\|"
-         "mousesystems`, `?window=WIN` (a board id or `<id>:<u>`) moves it from that window. "
+         "mousesystems`, `?window=WIN` (a board id or `<id>:<u>`) moves it from that window, "
+         "`?capture=on` makes a click there grab the pointer (Ctrl+Alt lets go). "
          "`MOUSE` moves it from the monitor. |\n"
          "| `printer:QUEUE` | a real print queue on this host. |\n"
          "| `<endpoint>\\|FILE` | a tap: append `\\|FILE` to any endpoint to also log the line. "

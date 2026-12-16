@@ -300,13 +300,17 @@ Json toolList() {
                                  "or <board>:<unit> for a terminal window. Give `enable` too.");
         p["enable"]  = boolSchema("With `window`: true lets the window move the mouse, false "
                                   "stops it.");
+        p["capture"] = boolSchema("true: the mouse's windows capture the host pointer -- a "
+                                  "click in one grabs it, Ctrl+Alt or a focus change lets go. "
+                                  "false (the default): a window moves the mouse while the "
+                                  "pointer is inside it. Optional.");
         list.push(tool("mouse",
                        "Move a serial mouse on a unit, press or click its buttons, or choose the "
-                       "windows that move it -- the MOUSE monitor command. The order is: "
-                       "window, motion, press, click, release. With no action, it only reports "
-                       "the mouse: protocol, windows, power (RTS and DTR), frame, motion not "
-                       "sent, buttons. Does not run the guest; the guest reads the packets "
-                       "when it runs.",
+                       "windows that move it and whether they capture the pointer -- the MOUSE "
+                       "monitor command. The order is: window, capture, motion, press, click, "
+                       "release. With no action, it only reports the mouse: protocol, windows, "
+                       "capture, power (RTS and DTR), frame, motion not sent, buttons. Does not "
+                       "run the guest; the guest reads the packets when it runs.",
                        p, {"unit"}));
     }
     {
@@ -1871,6 +1875,7 @@ Json callTool(Machine& m, McpSession& sess, const std::string& name, const Json&
             if (!wb) return textResult("no board '" + win.substr(0, wc) + "' (SHOW BOARDS lists them)", true);
             if (!ms->enableWindow(win, args.at("enable").boolean(), err)) return textResult(err, true);
         }
+        if (args.has("capture")) ms->setCapture(args.at("capture").boolean());
         if (args.has("dx") || args.has("dy"))
             ms->move((int)std::clamp(args.has("dx") ? args.at("dx").integer() : 0, -100000LL, 100000LL),
                      (int)std::clamp(args.has("dy") ? args.at("dy").integer() : 0, -100000LL, 100000LL));
@@ -1885,6 +1890,7 @@ Json callTool(Machine& m, McpSession& sess, const std::string& name, const Json&
         }
         Json d = Json::obj();
         d["endpoint"] = Json(ms->describe());
+        d["capture"]  = Json(ms->capture());
         d["powered"]  = Json(ms->powered());
         d["frame_ok"] = Json(ms->frameOk());
         d["buttons"]  = Json(MouseStream::buttonsText(ms->buttons()));

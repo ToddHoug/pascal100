@@ -3653,9 +3653,10 @@ bool Monitor::exec(const std::string& line, std::ostream& out) {
 
     if (cmd == "MOUSE") {
         // A serial mouse on a unit (host/mouse_stream.h): show it, move it, press its
-        // buttons, or choose the windows that move it. The MCP `mouse` tool does the same.
-        const char* usage =
-            "MOUSE <id>:<u> [MOVE dx dy | PRESS b | RELEASE b | CLICK b | WINDOW w ON|OFF]";
+        // buttons, choose the windows that move it, or whether they capture the pointer. The
+        // MCP `mouse` tool does the same.
+        const char* usage = "MOUSE <id>:<u> [MOVE dx dy | PRESS b | RELEASE b | CLICK b | "
+                            "WINDOW w ON|OFF | CAPTURE ON|OFF]";
         if (!need(2, usage)) return true;
         Board*  b;
         UnitDef u;
@@ -3716,10 +3717,14 @@ bool Monitor::exec(const std::string& line, std::ostream& out) {
             }
             std::string err;
             if (!ms->enableWindow(win, is(a[4], "ON"), err)) return fail(err);
+        } else if (verb == "CAPTURE") {
+            if (a.size() != 4 || (!is(a[3], "ON") && !is(a[3], "OFF")))
+                return fail("CAPTURE takes ON or OFF: MOUSE " + name + " CAPTURE ON");
+            ms->setCapture(is(a[3], "ON"));
         } else {
-            return fail("'" + a[2] + "' is not MOVE, PRESS, RELEASE, CLICK or WINDOW");
+            return fail("'" + a[2] + "' is not MOVE, PRESS, RELEASE, CLICK, WINDOW or CAPTURE");
         }
-        if (!ms->powered() && verb != "WINDOW")
+        if (!ms->powered() && verb != "WINDOW" && verb != "CAPTURE")
             out << name << ": the mouse has no power (RTS and DTR are not both on), so it "
                 << "sent nothing.\n";
         return true;

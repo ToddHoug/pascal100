@@ -238,14 +238,17 @@ public:
     void emitPointer(Owner from, const Pointer& p) {
         if (pointerSink_) pointerSink_(from, p);
     }
-    // THE MOUSE AS A MOUSE, for a serial mouse line (host/mouse_stream.h). Relative motion and
-    // the left/right/middle buttons (kMouseLeft... in host/mouse_stream.h), from a window that
-    // has focus while the host pointer is inside it -- no capture: outside the window the host
-    // mouse is the host's. `leave` says the pointer left the window or the window lost focus,
-    // so a line lets go of any button still held. The composition root turns the owner into a
-    // window name and hands the event to the mouse line that has that window (src/main.cpp).
+    // THE MOUSE AS A MOUSE, for a serial mouse line (host/mouse_stream.h). Relative motion, in
+    // the PICTURE's pixels, and the left/right/middle buttons (kMouseLeft... in
+    // host/mouse_stream.h), from a window that has focus while the host pointer is inside it;
+    // outside the window the host mouse is the host's. Or, when the line asks for capture
+    // (mouseWantsCapture), from a window that holds the pointer after a click in it, until
+    // Ctrl+Alt or a focus change lets go (host/window_mouse.h has the rules). `leave` says the
+    // window no longer has the mouse, so a line lets go of any button still held. The
+    // composition root turns the owner into a window name and hands the event to the mouse
+    // line that has that window (src/main.cpp).
     struct MouseEvent {
-        int     dx = 0, dy = 0;  // host pixels; +dy is down
+        int     dx = 0, dy = 0;  // picture pixels; +dy is down
         uint8_t buttons = 0;     // 1 left, 2 right, 4 middle
         bool    leave   = false;
     };
@@ -253,6 +256,19 @@ public:
     void setMouseSink(MouseSink s) { mouseSink_ = std::move(s); }
     void emitMouse(Owner from, const MouseEvent& e) {
         if (mouseSink_) mouseSink_(from, e);
+    }
+    // Does the mouse line this window moves want the window to capture the pointer, and does
+    // its mouse have power (only a powered mouse is grabbed, host/window_mouse.h)? Asked by the
+    // back end on each mouse event and each turn of its event loop; both false when no line
+    // has the window, or no query is set.
+    struct MouseCapture {
+        bool capture = false;
+        bool powered = false;
+    };
+    using MouseCaptureQuery = std::function<MouseCapture(Owner)>;
+    void setMouseCaptureQuery(MouseCaptureQuery q) { mouseCaptureQuery_ = std::move(q); }
+    MouseCapture mouseCapture(Owner from) const {
+        return mouseCaptureQuery_ ? mouseCaptureQuery_(from) : MouseCapture{};
     }
     // Does a mouse event in this window count? Only while the window has keyboard focus AND
     // the pointer is inside it. SDL keeps sending motion to a window while a button is held,
@@ -622,6 +638,7 @@ private:
     SpecialKeySink specialKeySink_;
     PointerSink    pointerSink_;
     MouseSink      mouseSink_;
+    MouseCaptureQuery mouseCaptureQuery_;
     CopySink       copySink_;
     RawKeySink     rawKeySink_;
 

@@ -652,6 +652,7 @@ pascal100> CONNECT if4:user1 mouse?window=pcv0
 | `protocol=logitech` | The Microsoft packets, and a fourth byte for the middle button. |
 | `protocol=mousesystems` | Three buttons, 5-byte packets, 1200 baud 8N1. |
 | `window=WIN` | This window moves the mouse. WIN is a board id for the window of that board (`pcv0`), or `<id>:<u>` for a terminal window (`if4:user2`). Give `window` once for each window. |
+| `capture=on` | The windows capture the pointer: a click in one grabs it, and Ctrl+Alt lets go. See [Capture the pointer](#capture-the-pointer). The default is `capture=off`. |
 
 A bare `mouse` has no window. Only the `MOUSE` command and the MCP `mouse` tool move it, so it
 also works on a build with no windows.
@@ -673,6 +674,12 @@ is in it**. The host pointer stays visible, and pascal100 does not hold it in th
 Outside the window, your mouse works as usual.
 
 - Motion and the left, right and middle buttons go to the guest.
+- **The motion is in the pixels of the picture, not of your screen.** A window shows the picture
+  of its board scaled to the size of the window. pascal100 divides your motion by that scale,
+  so a move across the whole picture sends as many steps as the picture is wide: 1024 for a
+  picture 1024 pixels wide, whatever size the window is. A guest driver that moves its pointer
+  one pixel for each step then keeps up with your pointer. The part of a step that is left
+  over waits for the next motion.
 - If you move the pointer out of the window, or another window gets focus, the mouse lets go of
   any button that you hold. The guest does not see a button stuck down.
 - In a terminal window that moves the mouse, the left button is the mouse's. You cannot select
@@ -682,6 +689,37 @@ Outside the window, your mouse works as usual.
   each window move the mouse or not. Each window is on or off by itself.
 - One window moves one mouse. A window that another mouse line has is refused.
 
+### Capture the pointer
+
+The guest draws its own pointer. Without capture, the two pointers can drift apart: the guest's
+stops at the edge of its screen, while yours goes on, and your pointer leaves the window before
+the guest's gets to the other edge. With `capture=on` the window holds your pointer, as an
+emulator of a PC does:
+
+```
+pascal100> CONNECT ss1:serial mouse?window=cad0&capture=on
+```
+
+- **Nothing moves the mouse until you click in the window.** That click grabs the pointer, and
+  the guest does not get it.
+- **Only a mouse that the guest has turned on is grabbed.** A Microsoft or Logitech mouse is on
+  while the guest holds RTS and DTR on. Before the program that reads the mouse turns it on, a
+  click only gives the window the focus, so the pointer does not vanish over a picture that
+  shows no pointer of the guest's. A Mouse Systems mouse has its own power and is always
+  grabbed.
+- **While the window holds the pointer, the pointer is hidden and stays in the window.** All of
+  your motion goes to the guest, with no limit, so you can push the guest's pointer against an
+  edge to line the two up again. The clicks after the first one are the guest's.
+- **pascal100 says how to let go**, three ways: `Mouse captured -- Ctrl+Alt releases` over the
+  picture for three seconds, a line on the terminal, and the title of the window, which starts
+  with `[Ctrl+Alt releases mouse]` while the pointer is held. A line on the terminal also says
+  when the window lets go.
+- **Ctrl+Alt lets go**, and so does another window getting the focus, the guest stopping, or the
+  guest turning the mouse off (a GSX driver does when the program closes its workstation). A
+  button that you hold then is let go of. To grab again, click in the window again.
+- `MOUSE <id>:<u> CAPTURE ON` and `CAPTURE OFF` change it while the machine runs. `SHOW` and
+  `CONFIG SAVE` give `capture=on` when it is on.
+
 ### The `MOUSE` command
 
 ```
@@ -689,6 +727,7 @@ pascal100> MOUSE if4:user1                    ; show the mouse
 if4:user1: mouse?window=pcv0
 protocol  microsoft
 windows   pcv0
+capture   off (a window moves it while the pointer is inside)
 power     on (RTS and DTR are on)
 frame     1200 7N1 (correct)
 pending   dx 0, dy 0, 0 bytes not read
@@ -699,11 +738,12 @@ pascal100> MOUSE if4:user1 PRESS LR           ; hold the left and right buttons
 pascal100> MOUSE if4:user1 RELEASE LR
 pascal100> MOUSE if4:user1 WINDOW if4:user2 ON
 pascal100> MOUSE if4:user1 WINDOW pcv0 OFF
+pascal100> MOUSE if4:user1 CAPTURE ON         ; a click in its window grabs the pointer
 ```
 
 `+dx` is right and `+dy` is down. `CLICK` sends two packets: the button down, then up.
 `WINDOW` turns one window on or off while the machine runs. `SHOW` and `CONFIG SAVE` give the
-windows that are on now.
+windows that are on now. `CAPTURE` turns [capture](#capture-the-pointer) on or off.
 
 ### What the guest must do
 

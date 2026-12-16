@@ -19,6 +19,7 @@
 // must not wait for a frame (host/display.h).
 
 #include "host/display.h"
+#include "host/window_mouse.h"
 
 #include <cstdint>
 #include <map>
@@ -92,12 +93,11 @@ private:
         // calls applyPresentation() when they move; 0,0 until the first frame.
         int picW = 0, picH = 0;
 
-        // The serial mouse (Display::MouseEvent): the buttons held while the pointer was in
-        // this window, whether it was in, and the part of a motion smaller than a pixel (SDL3
-        // reports motion as float, and a HiDPI screen gives halves).
-        uint8_t mouseButtons = 0;
-        bool    mouseIn      = false;
-        float   mouseFracX = 0.0f, mouseFracY = 0.0f;
+        // The serial mouse (Display::MouseEvent): the buttons held, whether this window has the
+        // mouse or holds the pointer, and the part of a count not yet sent (host/window_mouse.h).
+        WindowMouse mouse;
+        // While the pointer is grabbed: until when (SDL_GetTicks) the banner shows; 0 = none.
+        uint64_t bannerUntil = 0;
 
         // The bezel, in LOGICAL pixels, folded into the logical presentation on every side.
         // present() insets the picture by this much and the letterbox fills the rest black;
@@ -166,6 +166,8 @@ private:
     // so refitForCrt() can repaint the LAST frame with no new one in hand (the board only calls
     // present() when the guest's framebuffer changed).
     void drawLastFrame(Window& win);
+    // The capture banner over the picture (host/window_mouse.h), from drawLastFrame().
+    void drawBanner(Window& win, int logW);
 
     // Compose+cache this window's title from the shared machineName_/running_ and win.label.
     void applyTitle(Window& win);
@@ -183,9 +185,13 @@ private:
 
     // The serial mouse (Display::MouseEvent), from the event loop.
     bool serialMouseCounts(Window& w, float x, float y);
-    void serialMouseLeave(uint32_t windowId);
+    void serialMouseLeave(uint32_t windowId, bool focusLost);
     void serialMouseMotion(uint32_t windowId, float x, float y, float xrel, float yrel);
     void serialMouseButton(uint32_t windowId, uint8_t button, bool down, float x, float y);
+    // Do what a WindowMouse step says: send the event, grab or let go of the pointer.
+    void serialMouseApply(Window& w, Owner owner, const WindowMouse::Out& o);
+    // Let go of the pointer in every window that holds it (the guest stopped).
+    void serialMouseReleaseAll();
 
     std::map<Owner, Window> windows_;
 
