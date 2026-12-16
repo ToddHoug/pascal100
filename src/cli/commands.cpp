@@ -747,11 +747,11 @@ static const std::vector<CommandDef> kCommands = {
      "and talks to nobody -- which is exactly what the card does with no cable in it.\n"
      "\n"
      "  DISC if1:b"},
-    {"MOUSE", true, nullptr, "MOUSE <id>:<u> [MOVE dx dy | PRESS b | RELEASE b | CLICK b | WINDOW w ON|OFF]",
+    {"MOUSE", true, nullptr, "MOUSE <id>:<u> [MOVE dx dy | PRESS b | RELEASE b | CLICK b | WINDOW w ON|OFF | CAPTURE ON|OFF]",
      "Move a serial mouse, press its buttons, or choose the windows that move it. The\n"
      "unit must be connected to a mouse (CONNECT <id>:<u> mouse). MOUSE with only the\n"
-     "unit shows the mouse: its protocol, its windows, its power, the frame on the\n"
-     "line, the motion not sent yet and the buttons.\n"
+     "unit shows the mouse: its protocol, its windows, capture, its power, the frame\n"
+     "on the line, the motion not sent yet and the buttons.\n"
      "\n"
      "MOVE adds motion: +dx is right, +dy is down. PRESS and RELEASE hold and let go\n"
      "of a button: L, R or M, or two or three of them (LR). CLICK is a PRESS and a\n"
@@ -759,9 +759,18 @@ static const std::vector<CommandDef> kCommands = {
      "\n"
      "WINDOW w ON lets window w move the mouse: a board id for a board's window\n"
      "(pcv0), or <id>:<u> for a terminal window (if4:user2). WINDOW w OFF stops it.\n"
-     "A window moves the mouse only while it has focus and the pointer is in it.\n"
-     "In a terminal window that moves the mouse, the left button is the mouse's, and\n"
-     "you cannot select text there.\n"
+     "A window moves the mouse only while it has focus and the pointer is in it,\n"
+     "one count for each pixel of the picture, whatever size the window is. In a\n"
+     "terminal window that moves the mouse, the left button is the mouse's, and you\n"
+     "cannot select text there.\n"
+     "\n"
+     "CAPTURE ON makes its windows hold the pointer instead: nothing moves the mouse\n"
+     "until you click in the window, which hides the pointer and keeps it there (that\n"
+     "click is not sent). Only a mouse that the guest has turned on is grabbed, and\n"
+     "when the guest turns it off the window lets go. Ctrl+Alt lets go, as does\n"
+     "another window taking the focus or the guest stopping. A banner, the title and\n"
+     "a line on the terminal say so while the pointer is held. CAPTURE OFF goes back\n"
+     "to the pointer moving in and out freely.\n"
      "\n"
      "A Microsoft or Logitech mouse takes its power from RTS and DTR: it sends\n"
      "nothing until the guest turns both on. The unit must be at 1200 baud, 7N1\n"
@@ -772,7 +781,8 @@ static const std::vector<CommandDef> kCommands = {
      "  MOUSE if4:user1 CLICK L             ; click the left button\n"
      "  MOUSE if4:user1 PRESS LR            ; hold the left and right buttons\n"
      "  MOUSE if4:user1 WINDOW pcv0 ON      ; the PC Video window moves it\n"
-     "  MOUSE if4:user1 WINDOW if4:user2 OFF"},
+     "  MOUSE if4:user1 WINDOW if4:user2 OFF\n"
+     "  MOUSE if4:user1 CAPTURE ON          ; a click in its window grabs the pointer"},
     // CONSOLE CONFIGURES the console. It does not run the machine (Patrick,
     // 2026-07-12) -- RUN runs the machine, and a command that quietly started the
     // CPU because you asked to look at a setting is a trap.
@@ -841,7 +851,8 @@ static const std::vector<CommandDef> kCommands = {
      "              ?protocol=logitech or ?protocol=mousesystems packets at 1200 baud.\n"
      "              ?window=WIN (a board id, or <id>:<u> for a terminal window) moves it\n"
      "              while that window has focus and the pointer is in it; give it once\n"
-     "              for each window. MOUSE moves it from the monitor.\n"
+     "              for each window. ?capture=on: a click in the window grabs the\n"
+     "              pointer, and Ctrl+Alt lets go. MOUSE moves it from the monitor.\n"
      "  printer:    QUEUE -- a real print queue on this host (only where the build found\n"
      "              one). The bytes buffer into a JOB, submitted after a few idle seconds\n"
      "              (?idle=N, 0=never), on a form feed (?onff), or at a byte ceiling\n"

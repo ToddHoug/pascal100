@@ -2980,6 +2980,12 @@ void test_mcp() {
               "a window on no board is refused");
         CHECK(LiveMcp::isError(mcp.call("mouse", R"({"unit":"sio0:b","click":"X"})")),
               "a bad button is refused");
+        CHECK(!w.at("capture").boolean(), "capture is off by default");
+        const Json cp = mcp.data("mouse", R"({"unit":"sio0:b","capture":true})");
+        CHECK(cp.at("capture").boolean() && cp.at("endpoint").str() == "mouse?window=sio0:a&capture=on",
+              "capture true turns it on");
+        CHECK(!mcp.data("mouse", R"({"unit":"sio0:b","capture":false})").at("capture").boolean(),
+              "and false off");
 
         mon("CONNECT sio0:b mouse?protocol=mousesystems");
         const Json mv = mcp.data("mouse", R"({"unit":"sio0:b","dx":5,"dy":-2,"click":"L"})");

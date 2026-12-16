@@ -439,6 +439,18 @@ int main(int argc, char** argv) {
         if (e.leave) MouseStream::leaveWindow(win);
         else MouseStream::routeWindow(win, e.dx, e.dy, e.buttons);
     });
+    // A line with capture=on: its windows hold the pointer after a click, while its mouse has
+    // power (host/window_mouse.h).
+    g_display.setMouseCaptureQuery([](Display::Owner from) {
+        Display::MouseCapture c;
+        if (!g_mouseMachine) return c;
+        if (const MouseStream* m =
+                MouseStream::forWindow(windowNameFor(g_mouseMachine->boards(), from))) {
+            c.capture = m->capture();
+            c.powered = m->powered();
+        }
+        return c;
+    });
     g_display.setCopySink([](Display::Owner from) { TerminalStream::routeCopy(from); });
     g_display.setSpecialKeySink([](Display::Owner from, Display::SpecialKey k) {
         int key = -1;

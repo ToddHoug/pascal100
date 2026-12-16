@@ -310,7 +310,9 @@ run  {unit: "if4:user3", input: "DIR\r", until: "0A>"}                 # a comma
 Mouse Systems serial mouse that the guest reads through its own driver. The `mouse` tool moves
 it, presses its buttons and turns its windows on and off, as the monitor's `MOUSE` command does.
 Give `unit`, then any of `dx`, `dy`, `press`, `release`, `click` (buttons `L`, `R`, `M` or a
-mix such as `LR`), and `window` with `enable`. With no action it reports the mouse: `powered`
+mix such as `LR`), `window` with `enable`, and `capture` (true: a click in one of its windows
+grabs the host pointer, and Ctrl+Alt lets go; a person at the window needs this, an agent does
+not). With no action it reports the mouse: `capture`, `powered`
 (a Microsoft mouse needs the guest to turn on RTS and DTR), `frame_ok` (the unit must be at
 1200 baud, 7N1, or 8N1 for Mouse Systems), the held `buttons` and the bytes not read yet. The
 tool does not run the guest. The guest gets the packets when it reads the line.
@@ -321,7 +323,12 @@ mouse {unit: "if4:user1"}                                  # powered? frame_ok?
 mouse {unit: "if4:user1", dx: 10, dy: -5}                  # right 10, up 5
 mouse {unit: "if4:user1", click: "L"}                      # two packets: down, then up
 mouse {unit: "if4:user1", window: "if4:user2", enable: true}
+mouse {unit: "if4:user1", capture: true}                   # the window grabs the pointer on a click
 ```
+
+A window moves the mouse one step for each pixel of the board's picture, whatever size the
+window is, so `dx: 1024` and a sweep of the host pointer across a 1024-wide picture are the
+same motion.
 
 **Control bytes: use `\uXXXX`.** `input` and `text` are raw bytes — whatever you pass reaches
 the guest untouched, control characters included, and every line in the machine is 8-bit

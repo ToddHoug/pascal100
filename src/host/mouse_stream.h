@@ -8,7 +8,10 @@
 // the buttons come from two places:
 //
 //   - a pascal100 WINDOW that the line names (`window=pcv0`, `window=if4lo:user2`), while the
-//     window has focus and the host pointer is inside it (host/display.h, src/main.cpp);
+//     window has focus and the host pointer is inside it (host/display.h, src/main.cpp). The
+//     motion is in the picture's own pixels, whatever size the window is (host/window_mouse.h);
+//   - with `capture=on`, a window only while it holds the pointer: a click in it grabs the
+//     pointer, and Ctrl+Alt or the window losing focus lets go (host/window_mouse.h);
 //   - the operator or an AI agent: the MOUSE monitor command and the MCP `mouse` tool.
 //
 // WHAT IT DOES ON THE CABLE, and nothing more:
@@ -62,12 +65,12 @@ std::string windowNameFor(const std::vector<std::unique_ptr<Board>>& boards, con
 
 class MouseStream : public ByteStream {
 public:
-    // `spec` is the part after "mouse", empty or "?protocol=...&window=...". False + err on a
-    // bad option.
+    // `spec` is the part after "mouse", empty or "?protocol=...&window=...&capture=on". False
+    // + err on a bad option.
     static bool parse(const std::string& query, MouseProtocol& proto,
-                      std::vector<std::string>& windows, std::string& err);
+                      std::vector<std::string>& windows, bool& capture, std::string& err);
 
-    MouseStream(MouseProtocol proto, std::vector<std::string> windows);
+    MouseStream(MouseProtocol proto, std::vector<std::string> windows, bool capture = false);
     ~MouseStream() override;
     MouseStream(const MouseStream&)            = delete;
     MouseStream& operator=(const MouseStream&) = delete;
@@ -107,6 +110,21 @@ public:
     // The pointer left the window, or the window lost focus: let go of any button held.
     static void leaveWindow(const std::string& win);
 
+    // ---- capture ----
+    // capture=on: a window moves this mouse only while it holds the pointer (host/
+    // window_mouse.h). Off (the default): while the pointer is inside it.
+    bool capture() const { return capture_; }
+    void setCapture(bool on) {
+        capture_ = on;
+        showAs("");
+    }
+    // Does the line that has `win` want the window to capture the pointer? False when no line
+    // has it.
+    static bool capturesWindow(const std::string& win) {
+        const MouseStream* m = forWindow(win);
+        return m && m->capture_;
+    }
+
     // ---- state, for MOUSE and the MCP tool ----
     MouseProtocol protocol() const { return proto_; }
     bool          powered() const;
@@ -130,6 +148,7 @@ private:
 
     MouseProtocol            proto_;
     std::vector<std::string> windows_;
+    bool                     capture_ = false;
     LineControl              ctl_;
     LineParams               params_;
     std::string              rx_;

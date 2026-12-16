@@ -98,7 +98,7 @@ Type the part before the bracket.
 | `L[OAD]` | Load a file into memory (binary, Intel hex or S-record). | `LOAD <file> [AT <addr>] [FORMAT=BIN\|HEX\|SREC] [ROM]` |
 | `MA[CHINE]` | Load a built-in machine by name (MACHINE none empties the backplane). | `MACHINE <name> \| MACHINE none` |
 | `M[OUNT]` | Put a disk image into a drive, or a ROM image into a socket; a .imd is converted to a raw .dsk beside it. | `MOUNT <id>[:<u>] <file>\|tnfs://<host>[:<port>]/<path> [WP] [CREATE] [k=v...]` |
-| `MOUS[E]` | Move a serial mouse, press its buttons, or choose the windows that move it. | `MOUSE <id>:<u> [MOVE dx dy \| PRESS b \| RELEASE b \| CLICK b \| WINDOW w ON\|OFF]` |
+| `MOUS[E]` | Move a serial mouse, press its buttons, choose the windows that move it, or let them capture the pointer. | `MOUSE <id>:<u> [MOVE dx dy \| PRESS b \| RELEASE b \| CLICK b \| WINDOW w ON\|OFF \| CAPTURE ON\|OFF]` |
 | `MOV[E]` | Copy a range of memory to another address. | `MOVE <range> <dest> [ROM]` |
 | `N[EXT]` | Step one instruction, running any CALL/RST to completion. | `NEXT` |
 | `NO[BREAK]` | Remove a breakpoint, or all of them. | `NOBREAK [id]` |
@@ -238,7 +238,7 @@ base      = octal          # read/print the wire class in split octal
 | `in:PATH` | a host file as a reader. `?cps=N` paces it. |
 | `out:PATH` | a host file as a punch — 8-bit clean, never truncating. |
 | `terminal` | a window the simulator draws itself (SDL builds). `?emulation=vt100\|adm3a\|vt52\|h19`, `?size=COLSxROWS`. |
-| `mouse` | a serial mouse the guest reads: `?protocol=microsoft\|logitech\|mousesystems`, `?window=WIN` (a board id or `<id>:<u>`) moves it from that window. `MOUSE` moves it from the monitor. |
+| `mouse` | a serial mouse the guest reads: `?protocol=microsoft\|logitech\|mousesystems`, `?window=WIN` (a board id or `<id>:<u>`) moves it from that window, `?capture=on` makes a click there grab the pointer (Ctrl+Alt lets go). `MOUSE` moves it from the monitor. |
 | `printer:QUEUE` | a real print queue on this host. |
 | `<endpoint>\|FILE` | a tap: append `\|FILE` to any endpoint to also log the line. `?fmt=text` = plain text, only what the guest prints. |
 | `<endpoint>\|socket:PORT` | a live mirror: `telnet` in to watch and take over. `?ro` = watch-only. |

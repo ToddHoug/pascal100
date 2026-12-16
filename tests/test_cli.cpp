@@ -2228,6 +2228,18 @@ users = "0-3"
               "WINDOW ... OFF takes one window away");
         CHECK(mouseRun("MOUSE if4:user1 JUMP").find("not MOVE, PRESS") != std::string::npos,
               "an unknown verb is refused");
+        CHECK(mouseRun("MOUSE if4:user1").find("capture   off") != std::string::npos,
+              "MOUSE shows capture off by default");
+        CHECK(mouseRun("MOUSE if4:user1 CAPTURE ON").empty(), "CAPTURE ON, quietly (no power note)");
+        CHECK(mouseRun("SHOW if4:user1").find("mouse?window=if4&capture=on") != std::string::npos,
+              "SHOW gives capture=on");
+        CHECK(mouseRun("MOUSE if4:user1").find("capture   on") != std::string::npos,
+              "and MOUSE shows it");
+        CHECK(mouseRun("MOUSE if4:user1 CAPTURE MAYBE").find("CAPTURE takes ON or OFF") !=
+                  std::string::npos,
+              "CAPTURE takes ON or OFF");
+        mouseRun("MOUSE if4:user1 CAPTURE OFF");
+        CHECK(mouseRun("SHOW if4:user1").find("capture") == std::string::npos, "CAPTURE OFF");
         CHECK(mouseRun("HELP MOUSE").find("MOUSE <id>:<u>") != std::string::npos, "HELP MOUSE");
     }
 

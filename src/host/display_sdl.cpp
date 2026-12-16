@@ -68,6 +68,9 @@ SdlDisplay::~SdlDisplay() {
 // SDL itself is not torn down (inited_ stays true), so a rebuild needs no re-init.
 void SdlDisplay::destroyWindow(Window& win) {
     if (win.window) drainTicks_ = kDrainTicks;  // the event loop must turn to take it away
+    if (win.window && win.mouse.captured()) SDL_SetWindowRelativeMouseMode(win.window, false);
+    win.mouse       = WindowMouse{};
+    win.bannerUntil = 0;
     if (win.texture)  { SDL_DestroyTexture(win.texture);   win.texture  = nullptr; }
     if (win.renderer) { SDL_DestroyRenderer(win.renderer); win.renderer = nullptr; }
     if (win.window)   { SDL_DestroyWindow(win.window);     win.window   = nullptr; }
@@ -123,10 +126,14 @@ void SdlDisplay::closeAllWindows() {
 }
 
 // ---------------------------------------------------------------------------
-// THE SERIAL MOUSE (Display::MouseEvent). No capture: an event counts only while the window
-// has keyboard focus and the pointer is inside it (Display::mouseCounts). When it stops
-// counting with a button held -- the pointer dragged out, or focus gone -- the line hears a
-// `leave` and lets go, so the guest never sees a button stuck down.
+// THE SERIAL MOUSE (Display::MouseEvent). The rules are host/window_mouse.h's: without capture
+// an event counts only while the window has keyboard focus and the pointer is inside it
+// (Display::mouseCounts), and when it stops counting with a button held -- the pointer dragged
+// out, or focus gone -- the line hears a `leave` and lets go, so the guest never sees a button
+// stuck down. With capture (the line's capture=on) a click grabs the pointer -- SDL's relative
+// mouse mode: hidden, held in the window, motion without limit -- and Ctrl+Alt or a focus
+// change lets go -- and so does the guest turning the mouse off, since only a powered mouse is
+// grabbed. Either way the motion is divided down to the picture's own pixels.
 // ---------------------------------------------------------------------------
 bool SdlDisplay::serialMouseCounts(Window& w, float x, float y) {
     int ww = 0, wh = 0;
@@ -135,36 +142,45 @@ bool SdlDisplay::serialMouseCounts(Window& w, float x, float y) {
                                 SDL_GetMouseFocus() == w.window, x, y, ww, wh);
 }
 
-void SdlDisplay::serialMouseLeave(uint32_t windowId) {
+void SdlDisplay::serialMouseApply(Window& w, Owner owner, const WindowMouse::Out& o) {
+    if (o.send) emitMouse(owner, o.ev);
+    if ((o.grab || o.letGo) && w.window) {
+        SDL_SetWindowRelativeMouseMode(w.window, o.grab);
+        applyTitle(w);  // the title says the pointer is held, and how to let go
+        // The banner over the picture for a few seconds (pollEvents takes it off), and a line
+        // on the terminal. stderr, as SDL's own complaints go: the board log reaches the
+        // terminal only when the guest stops, and this is news now.
+        w.bannerUntil = o.grab ? SDL_GetTicks() + WindowMouse::kBannerMs : 0;
+        drawLastFrame(w);
+        const std::string& name = w.label.empty() ? std::string("video") : w.label;
+        const std::string  note =
+            o.grab ? WindowMouse::grabNotice(name) : WindowMouse::releaseNotice(name);
+        std::fprintf(stderr, "\r\n%s\r\n", note.c_str());  // the console may be raw
+    }
+}
+
+void SdlDisplay::serialMouseLeave(uint32_t windowId, bool focusLost) {
     Window* w = windowById(windowId);
     if (!w || !w->window) return;
-    if (w->mouseIn || w->mouseButtons) {
-        MouseEvent ev;
-        ev.leave = true;
-        emitMouse(ownerById(windowId), ev);
-    }
-    w->mouseIn      = false;
-    w->mouseButtons = 0;
-    w->mouseFracX = w->mouseFracY = 0.0f;
+    serialMouseApply(*w, ownerById(windowId),
+                     focusLost ? w->mouse.focusLost() : w->mouse.pointerLeft());
 }
 
 void SdlDisplay::serialMouseMotion(uint32_t windowId, float x, float y, float xrel, float yrel) {
     Window* w = windowById(windowId);
     if (!w || !w->window) return;
-    if (!serialMouseCounts(*w, x, y)) {
-        if (w->mouseIn) serialMouseLeave(windowId);
-        return;
-    }
-    w->mouseIn = true;
-    w->mouseFracX += xrel;
-    w->mouseFracY += yrel;
-    MouseEvent ev;
-    ev.dx = (int)w->mouseFracX;  // toward zero; the rest waits for the next motion
-    ev.dy = (int)w->mouseFracY;
-    w->mouseFracX -= (float)ev.dx;
-    w->mouseFracY -= (float)ev.dy;
-    ev.buttons = w->mouseButtons;
-    if (ev.dx || ev.dy) emitMouse(ownerById(windowId), ev);
+    const Owner owner = ownerById(windowId);
+    // How the picture is stretched into the window now: the letterbox fit of the picture plus
+    // its bezel, and the crt stretch of its height (applyPresentation builds the same frame).
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(w->window, &ww, &wh);
+    const PictureScale scale =
+        w->picW > 0 && w->picH > 0
+            ? pictureScale(ww, wh, w->picW, w->picH, crtDisplayHeight(w->picW, w->picH), w->border)
+            : PictureScale{};
+    const bool counts = w->mouse.captured() || serialMouseCounts(*w, x, y);
+    serialMouseApply(*w, owner,
+                     w->mouse.motion(counts, mouseCapture(owner).capture, xrel, yrel, scale));
 }
 
 void SdlDisplay::serialMouseButton(uint32_t windowId, uint8_t button, bool down, float x, float y) {
@@ -173,19 +189,15 @@ void SdlDisplay::serialMouseButton(uint32_t windowId, uint8_t button, bool down,
     const uint8_t bit = button == SDL_BUTTON_LEFT ? 1 : button == SDL_BUTTON_RIGHT ? 2
                         : button == SDL_BUTTON_MIDDLE ? 4 : 0;
     if (!bit) return;
-    if (!serialMouseCounts(*w, x, y)) {
-        // Outside the window: the host's click. A button let go out here was let go of
-        // already, when the pointer left.
-        if (w->mouseIn) serialMouseLeave(windowId);
-        w->mouseButtons &= (uint8_t)~bit;
-        return;
-    }
-    w->mouseIn = true;
-    if (down) w->mouseButtons |= bit;
-    else w->mouseButtons &= (uint8_t)~bit;
-    MouseEvent ev;
-    ev.buttons = w->mouseButtons;
-    emitMouse(ownerById(windowId), ev);
+    const Owner owner  = ownerById(windowId);
+    const bool  counts = w->mouse.captured() || serialMouseCounts(*w, x, y);
+    const MouseCapture mc = mouseCapture(owner);
+    serialMouseApply(*w, owner, w->mouse.button(counts, mc.capture, bit, down, mc.powered));
+}
+
+void SdlDisplay::serialMouseReleaseAll() {
+    for (auto& [owner, win] : windows_)
+        if (win.mouse.captured()) serialMouseApply(win, owner, win.mouse.release());
 }
 
 // The window an event names. Small N (one per video board), so a linear scan is nothing.
@@ -254,6 +266,9 @@ bool SdlDisplay::ensureWindow(Window& win, int w, int h, int targetWidthPx) {
             return false;
         }
         inited_ = true;
+        // A grabbed pointer (a serial mouse line's capture=on) moves as fast as the host's own
+        // pointer, acceleration and all, where SDL can read it so. It has no effect otherwise.
+        SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "1");
     }
 
     // The window half of the same thing: do not activate the window when it is shown.
@@ -532,6 +547,8 @@ void SdlDisplay::setRunning(bool running) {
     // RUN brings back the windows closed at the prompt (closeWindow). Not the ones closed
     // alone while the guest ran (Window::shutByOperator): those stay shut until a reload.
     if (running) reopenClosed();
+    // A stopped guest reads no mouse, and the operator wants the pointer for the monitor.
+    else serialMouseReleaseAll();
     for (auto& [owner, win] : windows_) applyTitle(win);
 }
 
@@ -543,7 +560,7 @@ std::string SdlDisplay::composedTitle(const Window& win) const {
     std::string t = machineName_.empty() ? "pascal100" : "pascal100 -- " + machineName_;
     if (!win.label.empty()) t += " -- " + win.label;
     if (!running_) t += " -- simulator stopped";
-    return t;
+    return WindowMouse::title(t, win.mouse.captured());
 }
 
 // Push the composed title onto one window, skipping SDL if it is unchanged.
@@ -760,6 +777,19 @@ void SdlDisplay::pollEvents() {
             break;
         case SDL_EVENT_KEY_DOWN: {
             const SDL_Keycode k = e.key.key;
+            // THE MOUSE CAPTURE'S RELEASE CHORD, Ctrl+Alt (host/window_mouse.h), in a window that
+            // holds the pointer. The modifier just pressed is counted whether or not SDL has
+            // folded it into the state yet. The keys still go on below: a modifier alone types
+            // nothing, and a window that takes physical keys gets their releases too.
+            if (Window* cw = windowById(e.key.windowID); cw && cw->mouse.captured()) {
+                const SDL_Scancode sc = e.key.scancode;
+                const bool ctrl = (e.key.mod & SDL_KMOD_CTRL) || sc == SDL_SCANCODE_LCTRL ||
+                                  sc == SDL_SCANCODE_RCTRL;
+                const bool alt  = (e.key.mod & SDL_KMOD_ALT) || sc == SDL_SCANCODE_LALT ||
+                                  sc == SDL_SCANCODE_RALT;
+                if (WindowMouse::releaseChord(ctrl, alt))
+                    serialMouseApply(*cw, ownerById(e.key.windowID), cw->mouse.release());
+            }
             // DISPLAY-ONLY WINDOW (a Dazzler): its keystrokes drive the joystick, read
             // through SDL_GetKeyboardState (host/joystick_sdl.cpp), NOT the console -- so
             // they must not land at the CP/M or pascal100> prompt. Honor only ATTN
@@ -873,10 +903,10 @@ void SdlDisplay::pollEvents() {
         }
         // Focus went to another window: let go of every key still held in this one.
         case SDL_EVENT_WINDOW_MOUSE_LEAVE:
-            serialMouseLeave(e.window.windowID);
+            serialMouseLeave(e.window.windowID, false);
             break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
-            serialMouseLeave(e.window.windowID);
+            serialMouseLeave(e.window.windowID, true);
             if (Window* w = windowById(e.window.windowID)) {
                 const Owner from = ownerOf(e.window.windowID);
                 for (uint16_t u : w->keysDown) emitRawKey(from, u, false);
@@ -893,8 +923,22 @@ void SdlDisplay::pollEvents() {
     // the guest's picture is static (present() is gated on the guest's framebuffer changing). A
     // crt toggle (SET DISPLAY crt=on/off) re-fits EVERY window, and re-fit or resize/expose alike
     // then repaint that window's last frame from the texture we still hold.
+    // A window holding the pointer lets go now, not at the next click, when its line's capture
+    // was turned off (MOUSE ... CAPTURE OFF, the MCP tool, a reconnect) or the guest turned the
+    // mouse off (a GSX driver's Close Workstation drops RTS and DTR).
+    for (auto& [owner, win] : windows_)
+        if (win.mouse.captured()) {
+            const MouseCapture mc = mouseCapture(owner);
+            serialMouseApply(win, owner, win.mouse.update(mc.capture, mc.powered));
+        }
+
     for (auto& [owner, win] : windows_) {
         bool rp = std::find(repaint.begin(), repaint.end(), &win) != repaint.end();
+        // The capture banner's time is up: paint the picture without it.
+        if (win.bannerUntil && SDL_GetTicks() >= win.bannerUntil) {
+            win.bannerUntil = 0;
+            rp              = true;
+        }
         if (refitForCrt(win)) rp = true;
         if (rp) drawLastFrame(win);
     }
@@ -957,7 +1001,32 @@ void SdlDisplay::drawLastFrame(Window& win) {
     SDL_SetTextureScaleMode(win.texture,
                             Display::crt() ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
     SDL_RenderTexture(win.renderer, win.texture, nullptr, &dst);
+    if (win.bannerUntil) drawBanner(win, w + 2 * win.border);
     SDL_RenderPresent(win.renderer);
+}
+
+// The capture banner (host/window_mouse.h): SDL's 8x8 debug font on a dark band near the top
+// of the picture, drawn by the window over the board's frame -- the guest's picture is not
+// touched. Scaled by a whole number so it is about half the picture wide, and its glyphs stay
+// square. logW is the logical frame's width, the picture plus its bezel.
+void SdlDisplay::drawBanner(Window& win, int logW) {
+    const std::string text  = WindowMouse::kBanner;
+    const float       glyph = (float)SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;
+    const float       textW = glyph * (float)text.size();
+    const float       k     = std::max(1.0f, std::round(0.5f * (float)logW / (textW + 2 * glyph)));
+    SDL_SetRenderScale(win.renderer, k, k);
+    const float x = ((float)logW / k - textW) / 2.0f;
+    const float y = (float)win.border / k + glyph;
+    const SDL_FRect band{x - glyph, y - glyph / 2, textW + 2 * glyph, glyph * 2};
+    SDL_SetRenderDrawBlendMode(win.renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(win.renderer, 0, 0, 0, 200);
+    SDL_RenderFillRect(win.renderer, &band);
+    SDL_SetRenderDrawColor(win.renderer, 255, 255, 0, 255);
+    SDL_RenderDebugText(win.renderer, x, y, text.c_str());
+    // Back as drawLastFrame expects them: no scale, no blending, and black for RenderClear.
+    SDL_SetRenderScale(win.renderer, 1.0f, 1.0f);
+    SDL_SetRenderDrawBlendMode(win.renderer, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(win.renderer, 0, 0, 0, 255);
 }
 
 void SdlDisplay::present(Owner owner, Surface* s) {

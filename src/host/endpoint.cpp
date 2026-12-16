@@ -681,7 +681,7 @@ static std::unique_ptr<ByteStream> resolveCanonical(const std::string& spec, std
 
     // ---- mouse -- a serial mouse of the period (host/mouse_stream.h) ----
     //
-    // `mouse?protocol=microsoft&window=pcv0&window=if4lo:user2`. Every option is optional:
+    // `mouse?protocol=microsoft&window=pcv0&window=if4lo:user2&capture=on`. Every option is optional:
     // a bare `mouse` is a Microsoft mouse that only the MOUSE command and the MCP `mouse`
     // tool move. A window that is not open yet is accepted; it feeds the line when it opens.
     if (isScheme(spec, "mouse") || hasScheme(spec, "mouse?") || hasScheme(spec, "mouse:")) {
@@ -689,8 +689,9 @@ static std::unique_ptr<ByteStream> resolveCanonical(const std::string& spec, std
         if (!rest.empty() && rest[0] == ':') rest = rest.substr(1);
         MouseProtocol            proto;
         std::vector<std::string> windows;
-        if (!MouseStream::parse(rest, proto, windows, err)) return nullptr;
-        return std::make_unique<MouseStream>(proto, std::move(windows));
+        bool                     capture = false;
+        if (!MouseStream::parse(rest, proto, windows, capture, err)) return nullptr;
+        return std::make_unique<MouseStream>(proto, std::move(windows), capture);
     }
 
     // ---- terminal -- a built-in windowed terminal, the simulator's own (issue #244) ----
