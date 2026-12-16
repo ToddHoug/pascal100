@@ -146,6 +146,7 @@ It also dissolves the "what if there is no real serial port" question. There is 
 | `loopback` | = our DTR | = our RTS | fed back — *a loopback plug crosses the pins, so it is the one endpoint that can test modem control with no hardware* |
 | `socket:PORT` | **a client is connected** | send buffer has room | ignored |
 | `serial:/dev/tty…` | **the real pin** | **the real pin** | **the real pin** |
+| `mouse` | asserted | asserted | **power**, with DTR — *a Microsoft or Logitech mouse sends nothing until RTS and DTR are both on, and the 6850 has no DTR, so on a 2SIO it never gets power. A Mouse Systems mouse has its own.* |
 
 **A telnet client connecting *is* carrier appearing**, and hanging up *is* carrier dropping. That is what every terminal server ever built did, and it is what will let a PMMI work over a socket without the board learning what TCP is.
 

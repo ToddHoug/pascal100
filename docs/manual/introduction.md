@@ -25,8 +25,8 @@ machine is simulated.
 - **Test a driver before you have the hardware.** Write a driver for a board that the program
   has, and run it against that board.
 - **Connect the machine to your computer.** A serial board can use your terminal, a terminal
-  window, a TCP socket or a real serial port. A line-printer board can print on the printer on
-  your desk.
+  window, a TCP socket or a real serial port. Your mouse can be a serial mouse that the guest
+  reads. A line-printer board can print on the printer on your desk.
 - **Let an AI assistant use the machine.** An assistant can boot the machine, type at it and
   debug a program through the MCP server.
 

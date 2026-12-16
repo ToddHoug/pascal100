@@ -385,6 +385,14 @@ answers to. What belongs here is why a few of them are shaped the way they are:
   `socket:` does not, because a banner is data to a machine on the far end.
 - **`serial:` is the one place where the pins are the pins.** The card programs its baud and
   frame, and with `SET sio0:a cts=wired` the far end can genuinely stop your transmitter.
+- **`mouse` is a period serial mouse, and it obeys the cable.** A Microsoft or Logitech mouse
+  takes its power from RTS and DTR, so it sends nothing until the guest turns both on, and it
+  sends its ident when RTS goes off and on. It sums motion while a packet is on the wire and
+  sends the next one when the guest has read the last. On a unit at the wrong frame it sends
+  **nothing** and says why once: a real receiver would get bad characters, and making those up
+  would give the guest a fault the operator cannot see. A window moves it only while it has
+  focus and the pointer is inside it, with no capture. The `MOUSE` command and the MCP `mouse`
+  tool move it too.
 
 A device that is not there does **not** silently become a `NullStream` — it is an error, and `serial:` lists the ports that *are* on the host, because a cable that enumerated under a different name is ten minutes of a person doubting the simulator.
 
