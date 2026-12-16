@@ -238,7 +238,7 @@ const char* commandGroup(const std::string& n) {
         n == "DISASM" || n == "SYMBOLS" || n == "WHO") return "Debugging and tracing";
     if (n == "BOARDS" || n == "REGION" || n == "SET" || n == "SHOW" || n == "CONFIG" ||
         n == "CONSOLE" || n == "MOUNT" || n == "UNMOUNT" || n == "FAULT" || n == "CONNECT" ||
-        n == "DISCONNECT" || n == "SNAPSHOT" || n == "RESTORE" || n == "MACHINE" ||
+        n == "DISCONNECT" || n == "MOUSE" || n == "SNAPSHOT" || n == "RESTORE" || n == "MACHINE" ||
         n == "STARTUP" || n == "DO" || n == "DISPLAY")
         return "Configuring the machine";
     if (n == "HELP" || n == "QUIT") return "Getting help and leaving";
@@ -287,6 +287,7 @@ const char* commandSummary(const std::string& n) {
     if (n == "DISCONNECT") return "Shortcut for CONNECT <id>:<u> null: unplug the endpoint.";
     if (n == "CONSOLE") return "Shortcut for SHOW CONSOLE and SET CONSOLE.";
     if (n == "CONNECT") return "Attach a serial unit to an endpoint (console, socket, file, ...).";
+    if (n == "MOUSE") return "Move a serial mouse, press its buttons, or choose the windows that move it.";
     if (n == "RESET") return "Reset the machine, keeping RAM (RESET CPU resets just the processor).";
     if (n == "POWER") return "Power-cycle the machine -- the only thing that clears RAM.";
     if (n == "TRACE") return "Log every bus cycle while the machine runs.";
@@ -718,6 +719,9 @@ void cheatsheet(const std::string& dir) {
          "| `out:PATH` | a host file as a punch — 8-bit clean, never truncating. |\n"
          "| `terminal` | a window the simulator draws itself (SDL builds). "
          "`?emulation=vt100\\|adm3a\\|vt52\\|h19`, `?size=COLSxROWS`. |\n"
+         "| `mouse` | a serial mouse the guest reads: `?protocol=microsoft\\|logitech\\|"
+         "mousesystems`, `?window=WIN` (a board id or `<id>:<u>`) moves it from that window. "
+         "`MOUSE` moves it from the monitor. |\n"
          "| `printer:QUEUE` | a real print queue on this host. |\n"
          "| `<endpoint>\\|FILE` | a tap: append `\\|FILE` to any endpoint to also log the line. "
          "`?fmt=text` = plain text, only what the guest prints. |\n"

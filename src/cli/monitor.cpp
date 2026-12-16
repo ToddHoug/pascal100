@@ -26,6 +26,8 @@
 #include "host/media.h"  // writeHostFile -- MOUNT ... CREATE makes an empty file
 #include "host/tee_stream.h"    // TeeStream -- peeled the same way, under --log
 #include "host/mirror_stream.h" // MirrorStream -- peeled to reach the --mcp scripted console
+#include "host/mouse_stream.h"   // MouseStream -- the MOUSE command
+#include "host/stream_peel.h"    // innerAs -- the endpoint under the decorators
 #include "host/pty_stream.h"    // PtyStream -- CONNECT prints the name of its link
 #include "host/terminal/stream.h"  // [terminal] transforms + the banner's console label
 #include "isa/isa.h"
@@ -105,8 +107,11 @@ LineWiring lineWiring(const Machine& m) {
                 // The front panel's graphical bridge is a live socket wire too, yet the
                 // guest never does I/O on it -- naming it read "(console on socket)" for
                 // a machine whose console was on a terminal window (#295).
-                if (u.consoleCapable && w.remoteLabel.empty())
-                    w.remoteLabel = u.state.substr(0, u.state.find_first_of(":?"));
+                // A mouse line is input from a mouse, never a console: skip it, or a machine
+                // with a mouse reads "(console on mouse)".
+                const std::string scheme = u.state.substr(0, u.state.find_first_of(":?"));
+                if (u.consoleCapable && w.remoteLabel.empty() && scheme != "mouse")
+                    w.remoteLabel = scheme;
             }
         }
     return w;
@@ -3644,6 +3649,80 @@ bool Monitor::exec(const std::string& line, std::ostream& out) {
     if (cmd == "QUIT") {
         quit_ = true;
         return false;
+    }
+
+    if (cmd == "MOUSE") {
+        // A serial mouse on a unit (host/mouse_stream.h): show it, move it, press its
+        // buttons, or choose the windows that move it. The MCP `mouse` tool does the same.
+        const char* usage =
+            "MOUSE <id>:<u> [MOVE dx dy | PRESS b | RELEASE b | CLICK b | WINDOW w ON|OFF]";
+        if (!need(2, usage)) return true;
+        Board*  b;
+        UnitDef u;
+        if (!subunit(a[1], b, u, UnitUse::Connect, out)) return true;
+        MouseStream* ms = innerAs<MouseStream>(b->unitStream(u.name));
+        const std::string name = b->id + ":" + u.name;
+        if (!ms) {
+            const ByteStream* s = b->unitStream(u.name);
+            out << name << " is connected to " << (s ? s->describe() : "nothing")
+                << ", not to a mouse. CONNECT " << name << " mouse\n";
+            failed_ = true;
+            return true;
+        }
+        auto fail = [&](const std::string& why) {
+            out << "MOUSE: " << why << "\n";
+            failed_ = true;
+            return true;
+        };
+        if (a.size() == 2) {
+            out << name << ": " << ms->describe() << "\n" << ms->stateText();
+            return true;
+        }
+        const std::string verb = upper(a[2]);
+        if (verb == "MOVE") {
+            if (a.size() != 5) return fail("MOVE takes dx and dy: MOUSE " + name + " MOVE 10 -5");
+            auto num = [&](const std::string& t, int& v) {
+                char*      e = nullptr;
+                const long n = std::strtol(t.c_str(), &e, 10);
+                if (t.empty() || *e || n < -100000 || n > 100000) return false;
+                v = (int)n;
+                return true;
+            };
+            int dx = 0, dy = 0;
+            if (!num(a[3], dx) || !num(a[4], dy))
+                return fail("dx and dy are whole numbers, -100000 to 100000");
+            ms->move(dx, dy);
+        } else if (verb == "PRESS" || verb == "RELEASE" || verb == "CLICK") {
+            if (a.size() != 4) return fail(verb + " takes the buttons: L, R, M or a mix (LR)");
+            uint8_t     mask = 0;
+            std::string err;
+            if (!MouseStream::parseButtons(a[3], mask, err)) return fail(err);
+            if (verb == "PRESS") ms->press(mask);
+            else if (verb == "RELEASE") ms->release(mask);
+            else ms->click(mask);
+        } else if (verb == "WINDOW") {
+            if (a.size() != 5 || (!is(a[4], "ON") && !is(a[4], "OFF")))
+                return fail("WINDOW takes a window and ON or OFF: MOUSE " + name +
+                            " WINDOW pcv0 ON");
+            const std::string win = a[3];
+            const size_t      colon = win.find(':');
+            Board*            wb    = m_.find(win.substr(0, colon));
+            if (!wb) return fail("no board '" + win.substr(0, colon) + "' (SHOW BOARDS lists them)");
+            if (colon != std::string::npos) {
+                bool serial = false;
+                for (const auto& x : wb->units())
+                    serial = serial || (x.name == win.substr(colon + 1) && x.kind == UnitKind::Serial);
+                if (!serial) return fail(win + " is not a serial unit of " + wb->id);
+            }
+            std::string err;
+            if (!ms->enableWindow(win, is(a[4], "ON"), err)) return fail(err);
+        } else {
+            return fail("'" + a[2] + "' is not MOVE, PRESS, RELEASE, CLICK or WINDOW");
+        }
+        if (!ms->powered() && verb != "WINDOW")
+            out << name << ": the mouse has no power (RTS and DTR are not both on), so it "
+                << "sent nothing.\n";
+        return true;
     }
 
     if (cmd == "DISPLAY") {

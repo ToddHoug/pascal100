@@ -1,0 +1,54 @@
+# The serial mouse, moved from a window: a check by hand (no test runs this file).
+#
+# Two windows: the PC Video board pcv0, and a VT100 terminal window on Interfacer 4 user 2.
+# User 1 is a Microsoft mouse that the PC Video window moves. MOUSEHEX prints what it reads on
+# user 2, so the terminal window shows the bytes. Start it at ENDLES (155), not at 100: from
+# there it reads for ever. (From 100 it stops after ten bytes with a HLT, and only RESET ends a
+# HLT.)
+#
+#   pascal100 mouse-window.toml
+#   pascal100> LOAD MOUSEHEX.HEX
+#   pascal100> RUN 155
+#
+# Then focus the PC Video window, with the pointer inside it, and move and click. Move the
+# pointer out of the window: nothing more arrives. Ctrl-E stops the machine, and
+# `MOUSE if4:user1 WINDOW if4:user2 ON` lets the terminal window move the mouse too. A bare
+# RUN continues.
+
+[machine]
+name = "mouse-window"
+
+[[board]]
+type     = "z80"
+id       = "cpu0"
+clock_hz = 4000000
+
+[[board]]
+type  = "interfacer4"
+id    = "if4"
+port  = 10
+users = "0-3"
+
+  [board.unit.user1]
+  connect = "mouse?window=pcv0"
+
+  [board.unit.user2]
+  connect = "terminal?emulation=vt100"
+
+[[board]]
+type  = "pcvideo"
+id    = "pcv0"
+title = "pcv0 -- moves the mouse"
+
+  [board.unit.kbd]
+  connect = "null"
+
+[[board]]
+type = "memory"
+id   = "mem0"
+fill = "random"
+
+  [[board.region]]
+  type = "ram"
+  at   = 0000
+  size = "64K"

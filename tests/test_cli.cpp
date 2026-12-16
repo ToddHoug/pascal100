@@ -2180,6 +2180,57 @@ void test_cli() {
         CHECK(!unitHoldsDevice("in:serial:" + d, d), "a file path that contains the text is not the port");
     }
 
+    SECTION("cli: MOUSE shows, moves and clicks a serial mouse, and names its windows");
+    {
+        Machine     mx;
+        std::string err;
+        CHECK(loadTomlText(R"(
+[machine]
+name = "mousecli"
+
+[[board]]
+type  = "interfacer4"
+id    = "if4"
+users = "0-3"
+)",
+                           "mousecli", mx, err),
+              "a machine with an Interfacer 4 loads");
+        Monitor monX(mx);
+        auto    mouseRun = [&](const std::string& line) {
+            std::ostringstream o;
+            monX.exec(line, o);
+            return o.str();
+        };
+        CHECK(mouseRun("MOUSE if4:user1").find("not to a mouse") != std::string::npos,
+              "a unit that is not a mouse is named as such");
+        mouseRun("CONNECT if4:user1 mouse");
+        const std::string state = mouseRun("MOUSE if4:user1");
+        CHECK(state.find("protocol  microsoft") != std::string::npos &&
+                  state.find("power     off") != std::string::npos,
+              "MOUSE with the unit shows the protocol and the power");
+        CHECK(mouseRun("MOUSE if4:user1 MOVE 3 4").find("no power") != std::string::npos,
+              "a move with no power says that nothing was sent");
+        CHECK(mouseRun("MOUSE if4:user1 MOVE 3").find("MOVE takes dx and dy") != std::string::npos,
+              "MOVE needs two numbers");
+        CHECK(mouseRun("MOUSE if4:user1 PRESS X").find("L, R or M") != std::string::npos,
+              "a bad button is refused");
+        CHECK(mouseRun("MOUSE if4:user1 WINDOW nosuch ON").find("no board") != std::string::npos,
+              "a window on no board is refused");
+        CHECK(mouseRun("MOUSE if4:user1 WINDOW if4:nosuch ON").find("not a serial unit") !=
+                  std::string::npos,
+              "a window on a unit the board does not have is refused");
+        mouseRun("MOUSE if4:user1 WINDOW if4:user2 ON");
+        mouseRun("MOUSE if4:user1 WINDOW if4 ON");
+        CHECK(mouseRun("SHOW if4:user1").find("mouse?window=if4:user2&window=if4") != std::string::npos,
+              "SHOW gives the windows that are on now");
+        mouseRun("MOUSE if4:user1 WINDOW if4:user2 OFF");
+        CHECK(mouseRun("MOUSE if4:user1").find("windows   if4\n") != std::string::npos,
+              "WINDOW ... OFF takes one window away");
+        CHECK(mouseRun("MOUSE if4:user1 JUMP").find("not MOVE, PRESS") != std::string::npos,
+              "an unknown verb is refused");
+        CHECK(mouseRun("HELP MOUSE").find("MOUSE <id>:<u>") != std::string::npos, "HELP MOUSE");
+    }
+
     SECTION("cli: SHOW rejects a trailing token instead of dropping it");
     {
         Machine mx;

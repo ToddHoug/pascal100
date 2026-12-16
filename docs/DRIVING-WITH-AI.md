@@ -306,6 +306,23 @@ recv {unit: "if4:user3"}                                              # tty1: wh
 run  {unit: "if4:user3", input: "DIR\r", until: "0A>"}                 # a command on tty1
 ```
 
+**A serial mouse: `mouse`.** A unit connected to the `mouse` endpoint is a Microsoft, Logitech or
+Mouse Systems serial mouse that the guest reads through its own driver. The `mouse` tool moves
+it, presses its buttons and turns its windows on and off, as the monitor's `MOUSE` command does.
+Give `unit`, then any of `dx`, `dy`, `press`, `release`, `click` (buttons `L`, `R`, `M` or a
+mix such as `LR`), and `window` with `enable`. With no action it reports the mouse: `powered`
+(a Microsoft mouse needs the guest to turn on RTS and DTR), `frame_ok` (the unit must be at
+1200 baud, 7N1, or 8N1 for Mouse Systems), the held `buttons` and the bytes not read yet. The
+tool does not run the guest. The guest gets the packets when it reads the line.
+
+```
+monitor {command: "CONNECT if4:user1 mouse?window=pcv0"}
+mouse {unit: "if4:user1"}                                  # powered? frame_ok?
+mouse {unit: "if4:user1", dx: 10, dy: -5}                  # right 10, up 5
+mouse {unit: "if4:user1", click: "L"}                      # two packets: down, then up
+mouse {unit: "if4:user1", window: "if4:user2", enable: true}
+```
+
 **Control bytes: use `\uXXXX`.** `input` and `text` are raw bytes — whatever you pass reaches
 the guest untouched, control characters included, and every line in the machine is 8-bit
 clean. Write a control byte as the JSON escape it is: `\u0003` for ^C, `\u001a` for ^Z,

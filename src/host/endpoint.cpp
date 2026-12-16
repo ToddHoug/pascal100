@@ -7,6 +7,7 @@
 #include "host/file.h"
 #include "host/hostserial.h"
 #include "host/mirror_stream.h"
+#include "host/mouse_stream.h"
 #include "host/pty_stream.h"
 #include "host/tcp.h"
 #include "host/tee_stream.h"
@@ -76,7 +77,8 @@ std::string endpointHelp(bool all) {
     // A pseudo-terminal only where the host has one (not Windows); the docs generator
     // lists it regardless, like `printer:` below.
     if (all || platform::havePty()) parts.emplace_back("pty[:LINK]");
-    parts.insert(parts.end(), {"in:PATH", "out:PATH", "terminal[?emulation=vt100&size=80x24]"});
+    parts.insert(parts.end(), {"in:PATH", "out:PATH", "terminal[?emulation=vt100&size=80x24]",
+                               "mouse[?protocol=microsoft&window=WIN]"});
     // `printer:` only where a host print system was found at build time -- absent, the
     // grammar does not advertise a door it cannot open (docs/printing.md 3.1). The docs
     // generator passes all=true: the committed manual is one document for every platform,
@@ -137,6 +139,7 @@ constexpr SchemeEntry kSchemes[] = {
     {"scripted", true, false}, {"terminal", true, false}, {"pty", true, true},
     {"socket:", true, true},   {"telnet:", true, false},  {"serial:", true, true},
     {"in:", true, false},      {"out:", true, false},     {"printer:", true, false},
+    {"mouse", true, false},
 };
 
 // A scheme literal the dispatcher compares against: a word in kSchemes, or a bare word
@@ -675,6 +678,20 @@ static std::unique_ptr<ByteStream> resolveCanonical(const std::string& spec, std
     // printed. It is what the MCP server binds the console to (the guest cannot tell
     // it from a person), and what a test types into with no tty in the picture.
     if (isScheme(spec, "scripted")) return std::make_unique<ScriptedStream>();
+
+    // ---- mouse -- a serial mouse of the period (host/mouse_stream.h) ----
+    //
+    // `mouse?protocol=microsoft&window=pcv0&window=if4lo:user2`. Every option is optional:
+    // a bare `mouse` is a Microsoft mouse that only the MOUSE command and the MCP `mouse`
+    // tool move. A window that is not open yet is accepted; it feeds the line when it opens.
+    if (isScheme(spec, "mouse") || hasScheme(spec, "mouse?") || hasScheme(spec, "mouse:")) {
+        std::string rest = spec.substr(5);
+        if (!rest.empty() && rest[0] == ':') rest = rest.substr(1);
+        MouseProtocol            proto;
+        std::vector<std::string> windows;
+        if (!MouseStream::parse(rest, proto, windows, err)) return nullptr;
+        return std::make_unique<MouseStream>(proto, std::move(windows));
+    }
 
     // ---- terminal -- a built-in windowed terminal, the simulator's own (issue #244) ----
     //

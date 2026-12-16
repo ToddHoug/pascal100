@@ -93,6 +93,7 @@ const struct {
     {"interfacer1", test_interfacer1},
     {"interfacer3", test_interfacer3},
     {"interfacer4", test_interfacer4},
+    {"mouse", test_mouse},
     {"boardlog", test_boardlog},
     {"pmachine", test_pmachine},
     {"lines", test_lines},

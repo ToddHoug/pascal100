@@ -92,6 +92,13 @@ private:
         // calls applyPresentation() when they move; 0,0 until the first frame.
         int picW = 0, picH = 0;
 
+        // The serial mouse (Display::MouseEvent): the buttons held while the pointer was in
+        // this window, whether it was in, and the part of a motion smaller than a pixel (SDL3
+        // reports motion as float, and a HiDPI screen gives halves).
+        uint8_t mouseButtons = 0;
+        bool    mouseIn      = false;
+        float   mouseFracX = 0.0f, mouseFracY = 0.0f;
+
         // The bezel, in LOGICAL pixels, folded into the logical presentation on every side.
         // present() insets the picture by this much and the letterbox fills the rest black;
         // living in logical space it stays an even band on all four sides as the aspect-locked
@@ -172,6 +179,13 @@ private:
 
     // The window an event names, by SDL_WindowID (0 if none matches -- e.g. an app-level QUIT).
     Window* windowById(uint32_t id);
+    Owner   ownerById(uint32_t id);
+
+    // The serial mouse (Display::MouseEvent), from the event loop.
+    bool serialMouseCounts(Window& w, float x, float y);
+    void serialMouseLeave(uint32_t windowId);
+    void serialMouseMotion(uint32_t windowId, float x, float y, float xrel, float yrel);
+    void serialMouseButton(uint32_t windowId, uint8_t button, bool down, float x, float y);
 
     std::map<Owner, Window> windows_;
 

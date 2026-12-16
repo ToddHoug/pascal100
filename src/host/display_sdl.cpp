@@ -122,7 +122,79 @@ void SdlDisplay::closeAllWindows() {
     quitRequested_ = false;
 }
 
+// ---------------------------------------------------------------------------
+// THE SERIAL MOUSE (Display::MouseEvent). No capture: an event counts only while the window
+// has keyboard focus and the pointer is inside it (Display::mouseCounts). When it stops
+// counting with a button held -- the pointer dragged out, or focus gone -- the line hears a
+// `leave` and lets go, so the guest never sees a button stuck down.
+// ---------------------------------------------------------------------------
+bool SdlDisplay::serialMouseCounts(Window& w, float x, float y) {
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(w.window, &ww, &wh);
+    return Display::mouseCounts(SDL_GetKeyboardFocus() == w.window,
+                                SDL_GetMouseFocus() == w.window, x, y, ww, wh);
+}
+
+void SdlDisplay::serialMouseLeave(uint32_t windowId) {
+    Window* w = windowById(windowId);
+    if (!w || !w->window) return;
+    if (w->mouseIn || w->mouseButtons) {
+        MouseEvent ev;
+        ev.leave = true;
+        emitMouse(ownerById(windowId), ev);
+    }
+    w->mouseIn      = false;
+    w->mouseButtons = 0;
+    w->mouseFracX = w->mouseFracY = 0.0f;
+}
+
+void SdlDisplay::serialMouseMotion(uint32_t windowId, float x, float y, float xrel, float yrel) {
+    Window* w = windowById(windowId);
+    if (!w || !w->window) return;
+    if (!serialMouseCounts(*w, x, y)) {
+        if (w->mouseIn) serialMouseLeave(windowId);
+        return;
+    }
+    w->mouseIn = true;
+    w->mouseFracX += xrel;
+    w->mouseFracY += yrel;
+    MouseEvent ev;
+    ev.dx = (int)w->mouseFracX;  // toward zero; the rest waits for the next motion
+    ev.dy = (int)w->mouseFracY;
+    w->mouseFracX -= (float)ev.dx;
+    w->mouseFracY -= (float)ev.dy;
+    ev.buttons = w->mouseButtons;
+    if (ev.dx || ev.dy) emitMouse(ownerById(windowId), ev);
+}
+
+void SdlDisplay::serialMouseButton(uint32_t windowId, uint8_t button, bool down, float x, float y) {
+    Window* w = windowById(windowId);
+    if (!w || !w->window) return;
+    const uint8_t bit = button == SDL_BUTTON_LEFT ? 1 : button == SDL_BUTTON_RIGHT ? 2
+                        : button == SDL_BUTTON_MIDDLE ? 4 : 0;
+    if (!bit) return;
+    if (!serialMouseCounts(*w, x, y)) {
+        // Outside the window: the host's click. A button let go out here was let go of
+        // already, when the pointer left.
+        if (w->mouseIn) serialMouseLeave(windowId);
+        w->mouseButtons &= (uint8_t)~bit;
+        return;
+    }
+    w->mouseIn = true;
+    if (down) w->mouseButtons |= bit;
+    else w->mouseButtons &= (uint8_t)~bit;
+    MouseEvent ev;
+    ev.buttons = w->mouseButtons;
+    emitMouse(ownerById(windowId), ev);
+}
+
 // The window an event names. Small N (one per video board), so a linear scan is nothing.
+Display::Owner SdlDisplay::ownerById(uint32_t id) {
+    for (auto& [owner, win] : windows_)
+        if (win.window && SDL_GetWindowID(win.window) == id) return owner;
+    return nullptr;
+}
+
 SdlDisplay::Window* SdlDisplay::windowById(uint32_t id) {
     if (!id) return nullptr;
     for (auto& [owner, win] : windows_)
@@ -654,6 +726,8 @@ void SdlDisplay::pollEvents() {
         // buttons and plain motion mean nothing here.
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
+            serialMouseButton(e.button.windowID, e.button.button,
+                              e.type == SDL_EVENT_MOUSE_BUTTON_DOWN, e.button.x, e.button.y);
             if (e.button.button == SDL_BUTTON_LEFT) {
                 Pointer p;
                 p.kind = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? Pointer::Kind::Down
@@ -663,6 +737,8 @@ void SdlDisplay::pollEvents() {
             }
             break;
         case SDL_EVENT_MOUSE_MOTION:
+            serialMouseMotion(e.motion.windowID, e.motion.x, e.motion.y, e.motion.xrel,
+                              e.motion.yrel);
             if (e.motion.state & SDL_BUTTON_LMASK) {
                 Pointer p;
                 p.kind = Pointer::Kind::Drag;
@@ -796,7 +872,11 @@ void SdlDisplay::pollEvents() {
             break;
         }
         // Focus went to another window: let go of every key still held in this one.
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            serialMouseLeave(e.window.windowID);
+            break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
+            serialMouseLeave(e.window.windowID);
             if (Window* w = windowById(e.window.windowID)) {
                 const Owner from = ownerOf(e.window.windowID);
                 for (uint16_t u : w->keysDown) emitRawKey(from, u, false);

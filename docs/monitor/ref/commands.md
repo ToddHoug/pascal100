@@ -880,8 +880,9 @@ in the machine knows what any of these words mean.
 
 Endpoints: console | null | loopback | scripted | socket:PORT[?banner] | socket:HOST:PORT |
 telnet:PORT[?banner=off] | telnet:HOST:PORT | serial:DEVICE | pty[:LINK] |
-in:PATH | out:PATH | terminal[?emulation=vt100&size=80x24] | printer:QUEUE |
-<endpoint>|FILE | <endpoint>|socket:PORT | <endpoint>|pty[:LINK] |
+in:PATH | out:PATH | terminal[?emulation=vt100&size=80x24] |
+mouse[?protocol=microsoft&window=WIN] | printer:QUEUE | <endpoint>|FILE |
+<endpoint>|socket:PORT | <endpoint>|pty[:LINK] |
 <endpoint>|serial:DEVICE[?baud=N]
 
 ```
@@ -915,6 +916,11 @@ terminal    a windowed terminal the simulator draws itself, no telnet client
             default), ?size=COLSxROWS the geometry (80x24 default), ?phosphor=
             green|amber the tube colour, ?width=PX the opening window width.
             Needs a window, so only in an SDL build -- headless refuses it.
+mouse       a serial mouse of the period: the guest reads Microsoft (default),
+            ?protocol=logitech or ?protocol=mousesystems packets at 1200 baud.
+            ?window=WIN (a board id, or <id>:<u> for a terminal window) moves it
+            while that window has focus and the pointer is in it; give it once
+            for each window. MOUSE moves it from the monitor.
 printer:    QUEUE -- a real print queue on this host (only where the build found
             one). The bytes buffer into a JOB, submitted after a few idle seconds
             (?idle=N, 0=never), on a form feed (?onff), or at a byte ceiling
@@ -961,6 +967,7 @@ CONN if1:b in:TAPE.TAP?cps=300                  ; a paper-tape reader on a seria
 CONN if1:b out:TAPE.PUN                         ; a paper-tape punch
 CONN if1:a terminal?emulation=adm3a             ; a windowed ADM-3A of its own
 CONN if4:centronics printer:linewriter          ; print to a real host queue
+CONN if4:user1 mouse?window=pcv0                ; a serial mouse, moved in pcv0's window
 CONN if1:b socket:2323|bbs.hex?fmt=cols         ; telnet in, and TAP it to a log
 ```
 
@@ -1188,6 +1195,40 @@ SHOW MOUNTS is the other half of this command: every socket in the machine,
 what is in it, and which are still empty. UNMOUNT takes it back out. A relative
 path resolves against the machine's own directory -- the same folder the machine
 file's own mounts come from -- as SHOW PATHS describes.
+
+
+### MOUSE — `MOUS[E]`
+
+```
+MOUSE <id>:<u> [MOVE dx dy | PRESS b | RELEASE b | CLICK b | WINDOW w ON|OFF]
+```
+Move a serial mouse, press its buttons, or choose the windows that move it. The
+unit must be connected to a mouse (CONNECT <id>:<u> mouse). MOUSE with only the
+unit shows the mouse: its protocol, its windows, its power, the frame on the
+line, the motion not sent yet and the buttons.
+
+MOVE adds motion: +dx is right, +dy is down. PRESS and RELEASE hold and let go
+of a button: L, R or M, or two or three of them (LR). CLICK is a PRESS and a
+RELEASE, two packets. The guest gets the packets when it reads the line.
+
+WINDOW w ON lets window w move the mouse: a board id for a board's window
+(pcv0), or <id>:<u> for a terminal window (if4:user2). WINDOW w OFF stops it.
+A window moves the mouse only while it has focus and the pointer is in it.
+In a terminal window that moves the mouse, the left button is the mouse's, and
+you cannot select text there.
+
+A Microsoft or Logitech mouse takes its power from RTS and DTR: it sends
+nothing until the guest turns both on. The unit must be at 1200 baud, 7N1
+(8N1 for Mouse Systems), or the mouse sends nothing and the monitor says why.
+
+```
+MOUSE if4:user1                     ; show the mouse
+MOUSE if4:user1 MOVE 10 -5          ; right 10, up 5
+MOUSE if4:user1 CLICK L             ; click the left button
+MOUSE if4:user1 PRESS LR            ; hold the left and right buttons
+MOUSE if4:user1 WINDOW pcv0 ON      ; the PC Video window moves it
+MOUSE if4:user1 WINDOW if4:user2 OFF
+```
 
 
 ### REGION — `REGI[ON]`
