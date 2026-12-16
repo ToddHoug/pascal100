@@ -374,6 +374,7 @@ add_library(altair_core STATIC
   src/host/terminal/emulations.cpp
   src/host/terminal/stream.cpp
   src/host/endpoint.cpp
+  src/host/mouse_stream.cpp
   src/host/hostserial.cpp
   src/host/tcp.cpp
   # `ModemLine` -- a software-controlled phone line: an inbound connection is a RING
@@ -753,6 +754,7 @@ add_executable(altair_tests
   tests/test_interfacer1.cpp
   tests/test_interfacer3.cpp
   tests/test_interfacer4.cpp
+  tests/test_mouse.cpp
   tests/test_boardlog.cpp
   tests/test_printer.cpp
   tests/test_tee.cpp
@@ -1023,6 +1025,16 @@ add_test(NAME acceptance-io4
                  -DBIN=${CMAKE_CURRENT_BINARY_DIR}
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/acceptance/io4.cmake)
 set_tests_properties(acceptance-io4 PROPERTIES LABELS acceptance TIMEOUT 120)
+
+# THE SERIAL MOUSE: a guest reads a `mouse` endpoint through an Interfacer 4 user. The MOUSE
+# command moves and clicks it, and the guest prints the bytes it read.
+add_test(NAME acceptance-mouse
+         COMMAND ${CMAKE_COMMAND}
+                 -DSIM=$<TARGET_FILE:pascal100>
+                 -DSRC=${CMAKE_CURRENT_SOURCE_DIR}
+                 -DBIN=${CMAKE_CURRENT_BINARY_DIR}
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/acceptance/mouse.cmake)
+set_tests_properties(acceptance-mouse PROPERTIES LABELS acceptance TIMEOUT 120)
 
 # ---------------------------------------------------------------------------
 # THE HOST BRIDGE: a file crosses into CP/M and comes back byte for byte.

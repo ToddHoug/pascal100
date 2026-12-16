@@ -17,7 +17,9 @@
 #include "host/filter.h"
 #include "host/mirror_stream.h"
 #include "host/tee_stream.h"
+#include "host/mouse_stream.h"
 #include "host/stream.h"
+#include "host/stream_peel.h"
 #include "isa/isa.h"
 #include "platform/localtime.h"
 #include "util/json.h"
@@ -284,6 +286,28 @@ Json toolList() {
                        "loaded. `dropped` counts any older bytes that were let go because "
                        "nobody read them.",
                        p, {}));
+    }
+    {
+        Json p = Json::obj();
+        p["unit"]    = strSchema("The serial unit connected to a mouse, as <board>:<unit> (for "
+                                 "example \"if4:user1\"). CONNECT it to `mouse` first.");
+        p["dx"]      = intSchema("Motion to the right (negative: left). Optional.");
+        p["dy"]      = intSchema("Motion down (negative: up). Optional.");
+        p["press"]   = strSchema("Buttons to hold down: L, R, M or a mix such as LR. Optional.");
+        p["release"] = strSchema("Buttons to let go of: L, R, M or a mix. Optional.");
+        p["click"]   = strSchema("Buttons to press and let go of (two packets). Optional.");
+        p["window"]  = strSchema("A window to let move the mouse, or to stop: a board id (pcv0) "
+                                 "or <board>:<unit> for a terminal window. Give `enable` too.");
+        p["enable"]  = boolSchema("With `window`: true lets the window move the mouse, false "
+                                  "stops it.");
+        list.push(tool("mouse",
+                       "Move a serial mouse on a unit, press or click its buttons, or choose the "
+                       "windows that move it -- the MOUSE monitor command. The order is: "
+                       "window, motion, press, click, release. With no action, it only reports "
+                       "the mouse: protocol, windows, power (RTS and DTR), frame, motion not "
+                       "sent, buttons. Does not run the guest; the guest reads the packets "
+                       "when it runs.",
+                       p, {"unit"}));
     }
     {
         Json p = Json::obj();
@@ -1006,18 +1030,7 @@ Json statusResult(McpSession& sess, std::mutex& queueMu, const bool& haveCurrent
 // console's transform FilterStream (always), under --log a TeeStream and under --mirror a
 // MirrorStream, so the stack is Filter -> [Tee ->] [Mirror ->] Scripted. Peel any of those decorators to reach the
 // ScriptedStream the guest ultimately talks to, which is the one we feed()/out().
-ScriptedStream* asScripted(ByteStream* s) {
-    while (s) {
-        if (auto* ss = dynamic_cast<ScriptedStream*>(s)) return ss;
-        if (auto* f = dynamic_cast<FilterStream*>(s)) { s = f->inner(); continue; }
-        if (auto* mir = dynamic_cast<MirrorStream*>(s)) { s = mir->inner(); continue; }
-        if (auto* sh = dynamic_cast<SharedStream*>(s)) { s = sh->inner(); continue; }
-        if (auto* tee = dynamic_cast<TeeStream*>(s)) { s = tee->inner(); continue; }
-        if (auto* tap = dynamic_cast<AgentTap*>(s)) { s = tap->inner(); continue; }
-        return nullptr;
-    }
-    return nullptr;
-}
+ScriptedStream* asScripted(ByteStream* s) { return innerAs<ScriptedStream>(s); }
 
 // Does any serial unit's line still reach `ss`? False once CONFIG LOAD has replaced the
 // boards, or once every unit that held the console line has been re-wired.
@@ -1834,6 +1847,49 @@ Json callTool(Machine& m, McpSession& sess, const std::string& name, const Json&
         if (!consoleBytes(args.at("text").str(), bytes, err)) return textResult(err, true);
         line.feed(bytes);
         return textResult(line.con ? "(typed)" : "(typed at " + line.name + ")");
+    }
+
+    if (name == "mouse") {
+        const std::string spec  = args.at("unit").str();
+        const size_t      colon = spec.find(':');
+        if (colon == std::string::npos || colon == 0 || colon + 1 == spec.size())
+            return textResult("`unit` is <board>:<unit>, for example if4:user1", true);
+        Board* b = m.find(spec.substr(0, colon));
+        if (!b) return textResult("no board '" + spec.substr(0, colon) + "' (SHOW BOARDS lists them)", true);
+        ByteStream*  line = b->unitStream(spec.substr(colon + 1));
+        MouseStream* ms   = innerAs<MouseStream>(line);
+        if (!ms)
+            return textResult(spec + " is connected to " + (line ? line->describe() : "nothing") +
+                                  ", not to a mouse. Use connect with endpoint `mouse` first.",
+                              true);
+        std::string err;
+        if (args.has("window")) {
+            if (!args.has("enable")) return textResult("`window` needs `enable` (true or false)", true);
+            const std::string win = args.at("window").str();
+            const size_t      wc  = win.find(':');
+            Board*            wb  = m.find(win.substr(0, wc));
+            if (!wb) return textResult("no board '" + win.substr(0, wc) + "' (SHOW BOARDS lists them)", true);
+            if (!ms->enableWindow(win, args.at("enable").boolean(), err)) return textResult(err, true);
+        }
+        if (args.has("dx") || args.has("dy"))
+            ms->move((int)std::clamp(args.has("dx") ? args.at("dx").integer() : 0, -100000LL, 100000LL),
+                     (int)std::clamp(args.has("dy") ? args.at("dy").integer() : 0, -100000LL, 100000LL));
+        uint8_t mask = 0;
+        for (const char* k : {"press", "click", "release"}) {
+            if (!args.has(k)) continue;
+            if (!MouseStream::parseButtons(args.at(k).str(), mask, err))
+                return textResult(std::string("`") + k + "`: " + err, true);
+            if (std::string(k) == "press") ms->press(mask);
+            else if (std::string(k) == "click") ms->click(mask);
+            else ms->release(mask);
+        }
+        Json d = Json::obj();
+        d["endpoint"] = Json(ms->describe());
+        d["powered"]  = Json(ms->powered());
+        d["frame_ok"] = Json(ms->frameOk());
+        d["buttons"]  = Json(MouseStream::buttonsText(ms->buttons()));
+        d["pending_bytes"] = Json((long long)ms->rxPending());
+        return dataResult(d, spec + ": " + ms->describe() + "\n" + ms->stateText());
     }
 
     if (name == "recv") {

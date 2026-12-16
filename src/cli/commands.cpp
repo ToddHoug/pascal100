@@ -747,6 +747,32 @@ static const std::vector<CommandDef> kCommands = {
      "and talks to nobody -- which is exactly what the card does with no cable in it.\n"
      "\n"
      "  DISC if1:b"},
+    {"MOUSE", true, nullptr, "MOUSE <id>:<u> [MOVE dx dy | PRESS b | RELEASE b | CLICK b | WINDOW w ON|OFF]",
+     "Move a serial mouse, press its buttons, or choose the windows that move it. The\n"
+     "unit must be connected to a mouse (CONNECT <id>:<u> mouse). MOUSE with only the\n"
+     "unit shows the mouse: its protocol, its windows, its power, the frame on the\n"
+     "line, the motion not sent yet and the buttons.\n"
+     "\n"
+     "MOVE adds motion: +dx is right, +dy is down. PRESS and RELEASE hold and let go\n"
+     "of a button: L, R or M, or two or three of them (LR). CLICK is a PRESS and a\n"
+     "RELEASE, two packets. The guest gets the packets when it reads the line.\n"
+     "\n"
+     "WINDOW w ON lets window w move the mouse: a board id for a board's window\n"
+     "(pcv0), or <id>:<u> for a terminal window (if4:user2). WINDOW w OFF stops it.\n"
+     "A window moves the mouse only while it has focus and the pointer is in it.\n"
+     "In a terminal window that moves the mouse, the left button is the mouse's, and\n"
+     "you cannot select text there.\n"
+     "\n"
+     "A Microsoft or Logitech mouse takes its power from RTS and DTR: it sends\n"
+     "nothing until the guest turns both on. The unit must be at 1200 baud, 7N1\n"
+     "(8N1 for Mouse Systems), or the mouse sends nothing and the monitor says why.\n"
+     "\n"
+     "  MOUSE if4:user1                     ; show the mouse\n"
+     "  MOUSE if4:user1 MOVE 10 -5          ; right 10, up 5\n"
+     "  MOUSE if4:user1 CLICK L             ; click the left button\n"
+     "  MOUSE if4:user1 PRESS LR            ; hold the left and right buttons\n"
+     "  MOUSE if4:user1 WINDOW pcv0 ON      ; the PC Video window moves it\n"
+     "  MOUSE if4:user1 WINDOW if4:user2 OFF"},
     // CONSOLE CONFIGURES the console. It does not run the machine (Patrick,
     // 2026-07-12) -- RUN runs the machine, and a command that quietly started the
     // CPU because you asked to look at a setting is a trap.
@@ -811,6 +837,11 @@ static const std::vector<CommandDef> kCommands = {
      "              default), ?size=COLSxROWS the geometry (80x24 default), ?phosphor=\n"
      "              green|amber the tube colour, ?width=PX the opening window width.\n"
      "              Needs a window, so only in an SDL build -- headless refuses it.\n"
+     "  mouse       a serial mouse of the period: the guest reads Microsoft (default),\n"
+     "              ?protocol=logitech or ?protocol=mousesystems packets at 1200 baud.\n"
+     "              ?window=WIN (a board id, or <id>:<u> for a terminal window) moves it\n"
+     "              while that window has focus and the pointer is in it; give it once\n"
+     "              for each window. MOUSE moves it from the monitor.\n"
      "  printer:    QUEUE -- a real print queue on this host (only where the build found\n"
      "              one). The bytes buffer into a JOB, submitted after a few idle seconds\n"
      "              (?idle=N, 0=never), on a form feed (?onff), or at a byte ceiling\n"
@@ -855,6 +886,7 @@ static const std::vector<CommandDef> kCommands = {
      "  CONN if1:b out:TAPE.PUN                         ; a paper-tape punch\n"
      "  CONN if1:a terminal?emulation=adm3a             ; a windowed ADM-3A of its own\n"
      "  CONN if4:centronics printer:linewriter          ; print to a real host queue\n"
+     "  CONN if4:user1 mouse?window=pcv0                ; a serial mouse, moved in pcv0's window\n"
      "  CONN if1:b socket:2323|bbs.hex?fmt=cols         ; telnet in, and TAP it to a log\n"
      "\n"
      "DISCONNECT takes the cable out again; SHOW CONSOLE says which unit holds it."},

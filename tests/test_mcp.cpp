@@ -2950,4 +2950,41 @@ void test_mcp() {
         CHECK(LiveMcp::isError(noColon), "a unit without <board>: is an error");
         mcp.close();
     }
+
+    SECTION("MCP: the mouse tool moves a serial mouse, and reports it");
+    {
+        setAgentTaps(true);  // as --mcp does: the mouse is reached under its AgentTap
+        Machine m;
+        const bool loaded = loadAltmon(m);
+        setAgentTaps(false);
+        if (!loaded) return;
+        LiveMcp mcp(m);
+        auto mon = [&](const char* c) {
+            const Json r = mcp.call("monitor", std::string(R"({"command":")") + c + "\"}");
+            std::string s;
+            for (const auto& x : r.at("content").items()) s += x.at("text").str();
+            return s;
+        };
+        CHECK(LiveMcp::isError(mcp.call("mouse", R"({"unit":"sio0:b"})")),
+              "a unit that is not a mouse is refused");
+        mon("CONNECT sio0:b mouse");
+        const Json st = mcp.data("mouse", R"({"unit":"sio0:b"})");
+        CHECK(st.at("endpoint").str() == "mouse", "with no action it reports the mouse");
+        CHECK(!st.at("powered").boolean(),
+              "a Microsoft mouse on a 2SIO has no power: the 6850 has no DTR");
+        const Json w = mcp.data("mouse", R"({"unit":"sio0:b","window":"sio0:a","enable":true})");
+        CHECK(w.at("endpoint").str() == "mouse?window=sio0:a", "window + enable turns a window on");
+        CHECK(LiveMcp::isError(mcp.call("mouse", R"({"unit":"sio0:b","window":"sio0:a"})")),
+              "window without enable is refused");
+        CHECK(LiveMcp::isError(mcp.call("mouse", R"({"unit":"sio0:b","window":"nosuch","enable":true})")),
+              "a window on no board is refused");
+        CHECK(LiveMcp::isError(mcp.call("mouse", R"({"unit":"sio0:b","click":"X"})")),
+              "a bad button is refused");
+
+        mon("CONNECT sio0:b mouse?protocol=mousesystems");
+        const Json mv = mcp.data("mouse", R"({"unit":"sio0:b","dx":5,"dy":-2,"click":"L"})");
+        CHECK(mv.at("powered").boolean(), "a Mouse Systems mouse has its own power");
+        CHECK(mv.at("buttons").str() == "none", "after a click no button is held");
+        mcp.close();
+    }
 }

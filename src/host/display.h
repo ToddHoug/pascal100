@@ -238,6 +238,29 @@ public:
     void emitPointer(Owner from, const Pointer& p) {
         if (pointerSink_) pointerSink_(from, p);
     }
+    // THE MOUSE AS A MOUSE, for a serial mouse line (host/mouse_stream.h). Relative motion and
+    // the left/right/middle buttons (kMouseLeft... in host/mouse_stream.h), from a window that
+    // has focus while the host pointer is inside it -- no capture: outside the window the host
+    // mouse is the host's. `leave` says the pointer left the window or the window lost focus,
+    // so a line lets go of any button still held. The composition root turns the owner into a
+    // window name and hands the event to the mouse line that has that window (src/main.cpp).
+    struct MouseEvent {
+        int     dx = 0, dy = 0;  // host pixels; +dy is down
+        uint8_t buttons = 0;     // 1 left, 2 right, 4 middle
+        bool    leave   = false;
+    };
+    using MouseSink = std::function<void(Owner, const MouseEvent&)>;
+    void setMouseSink(MouseSink s) { mouseSink_ = std::move(s); }
+    void emitMouse(Owner from, const MouseEvent& e) {
+        if (mouseSink_) mouseSink_(from, e);
+    }
+    // Does a mouse event in this window count? Only while the window has keyboard focus AND
+    // the pointer is inside it. SDL keeps sending motion to a window while a button is held,
+    // even from outside it, so the position is checked too. A pure function, for the tests.
+    static bool mouseCounts(bool hasFocus, bool hasPointer, float x, float y, int w, int h) {
+        return hasFocus && hasPointer && x >= 0 && y >= 0 && x < (float)w && y < (float)h;
+    }
+
     using CopySink = std::function<void(Owner)>;
     void setCopySink(CopySink s) { copySink_ = std::move(s); }
     void emitCopy(Owner from) {
@@ -598,6 +621,7 @@ private:
     KeySink        keySink_;
     SpecialKeySink specialKeySink_;
     PointerSink    pointerSink_;
+    MouseSink      mouseSink_;
     CopySink       copySink_;
     RawKeySink     rawKeySink_;
 

@@ -86,6 +86,7 @@ void test_io4();
 void test_interfacer1();
 void test_interfacer3();
 void test_interfacer4();
+void test_mouse();
 void test_boardlog();
 void test_lines();
 void test_modemline();

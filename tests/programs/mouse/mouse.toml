@@ -1,0 +1,35 @@
+# A bare Interfacer 4 machine for tests/acceptance/mouse.cmake (the serial mouse endpoint).
+#
+# A Z80, RAM from 0, and an Interfacer 4 at 10h. User 1 is a serial mouse. User 2 writes to
+# a file, mouse.out, so the test reads what the guest printed without a terminal. No startup:
+# the test LOADs MOUSEHEX.HEX and RUNs it. Paths resolve against this file's folder.
+
+[machine]
+name = "mouse"
+
+[[board]]
+type     = "z80"
+id       = "cpu0"
+clock_hz = 0
+
+[[board]]
+type  = "interfacer4"
+id    = "if4"
+port  = 10
+users = "0-3"
+
+  [board.unit.user2]
+  connect = "out:mouse.out"
+
+  [board.unit.user1]
+  connect = "mouse"
+
+[[board]]
+type = "memory"
+id   = "mem0"
+fill = "random"
+
+  [[board.region]]
+  type = "ram"
+  at   = 0000
+  size = "64K"

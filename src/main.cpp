@@ -24,6 +24,7 @@
 #include "host/endpoint.h"
 #include "host/cardimg.h"
 #include "host/media.h"
+#include "host/mouse_stream.h"
 #include "platform/home.h"
 #include "host/terminal/emulator.h"
 #include "host/terminal/stream.h"
@@ -48,6 +49,10 @@ static SdlDisplay g_display;
 #else
 static NullDisplay g_display;
 #endif
+
+// The machine whose boards name the windows, for the serial mouse sinks (host/mouse_stream.h).
+// The sinks are set before main() builds its Machine, so they reach it through this.
+static Machine* g_mouseMachine = nullptr;
 
 // Version AND the commit it was built from (core/version.h). Most binaries in
 // existence are between releases -- a CI artifact, a local build, one mailed to
@@ -415,9 +420,24 @@ int main(int argc, char** argv) {
     // guest byte into the Console, exactly as the display would have without this sink.
     // The mouse and copy: a terminal window selects and copies its own text, and a PC Video
     // window's mouse is its light pen (when `lightpen = mouse`). Another window's go nowhere.
+    //
+    // A window that moves a serial mouse (host/mouse_stream.h) gives its buttons to the mouse:
+    // no text selection there, and no light pen.
     g_display.setPointerSink([](Display::Owner from, const Display::Pointer& p) {
+        if (g_mouseMachine &&
+            MouseStream::claimsWindow(windowNameFor(g_mouseMachine->boards(), from)))
+            return;
         if (TerminalStream::routePointer(from, (int)p.kind, p.x, p.y)) return;
         if (PcVideoBoard* b = PcVideoBoard::forOwner(from)) b->pointer(p);  // the light pen
+    });
+    // THE SERIAL MOUSE: motion and buttons from a window go to the mouse line that has that
+    // window -- a board's window by the board's id, a terminal window by its unit.
+    g_display.setMouseSink([](Display::Owner from, const Display::MouseEvent& e) {
+        if (!g_mouseMachine) return;
+        const std::string win = windowNameFor(g_mouseMachine->boards(), from);
+        if (win.empty()) return;
+        if (e.leave) MouseStream::leaveWindow(win);
+        else MouseStream::routeWindow(win, e.dx, e.dy, e.buttons);
     });
     g_display.setCopySink([](Display::Owner from) { TerminalStream::routeCopy(from); });
     g_display.setSpecialKeySink([](Display::Owner from, Display::SpecialKey k) {
@@ -455,6 +475,7 @@ int main(int argc, char** argv) {
     setMediaResolver(openHostMedia);
 
     Machine m;
+    g_mouseMachine = &m;  // the window sinks above name a window by this machine's boards
     std::string err;
 
     // The debug facility's PC prefix (core/debuglog.h). Every dbg::line() names the

@@ -70,6 +70,7 @@ This is the complete list.
 | `in:PATH,out:PATH` | a reader and a punch on one line, with two files |
 | `terminal` | a terminal in its own window: a VT100, ADM-3A, VT52 or H19 |
 | `printer:QUEUE` | a print queue on your computer. Only on a build that has host printing |
+| `mouse` | a serial mouse. The guest reads its packets. A window or the `MOUSE` command moves it |
 | `scripted` | a terminal that a program types into, for the MCP tools and the tests |
 
 You can add two things to any endpoint. `|FILE` writes every byte on the line to a log file, and
@@ -634,6 +635,102 @@ prompt, so there the job waits until you `DISCONNECT`, load another machine or q
 change a printer control language that it does not recognize. Make the raw queue one time, in
 the printer settings of your operating system.
 
+## A serial mouse
+
+The `mouse` endpoint is a serial mouse of the period. The guest reads the packets of a
+Microsoft, Logitech or Mouse Systems mouse through its own driver, the same bytes that a real
+mouse sends on a real cable. Your mouse moves it while a pascal100 window has focus, and the
+`MOUSE` command moves it from the monitor.
+
+```
+pascal100> CONNECT if4:user1 mouse?window=pcv0
+```
+
+| Option | What it does |
+|---|---|
+| `protocol=microsoft` | Two buttons, 3-byte packets, 1200 baud 7N1. This is the default. |
+| `protocol=logitech` | The Microsoft packets, and a fourth byte for the middle button. |
+| `protocol=mousesystems` | Three buttons, 5-byte packets, 1200 baud 8N1. |
+| `window=WIN` | This window moves the mouse. WIN is a board id for the window of that board (`pcv0`), or `<id>:<u>` for a terminal window (`if4:user2`). Give `window` once for each window. |
+
+A bare `mouse` has no window. Only the `MOUSE` command and the MCP `mouse` tool move it, so it
+also works on a build with no windows.
+
+In a machine file, the endpoint is the `connect` key of the unit:
+
+```toml
+[[board]]
+id = "if4"
+
+  [board.unit.user1]
+  connect = "mouse?window=pcv0&window=if4:user2"
+```
+
+### Move the mouse from a window
+
+A window that you name with `window` moves the mouse **only while it has focus and the pointer
+is in it**. The host pointer stays visible, and pascal100 does not hold it in the window.
+Outside the window, your mouse works as usual.
+
+- Motion and the left, right and middle buttons go to the guest.
+- If you move the pointer out of the window, or another window gets focus, the mouse lets go of
+  any button that you hold. The guest does not see a button stuck down.
+- In a terminal window that moves the mouse, the left button is the mouse's. You cannot select
+  text there. Turn the window off to select text again.
+- In a PC Video window that moves the mouse, the light pen gets nothing.
+- A machine with two windows, for example a terminal window and a PC Video window, can let
+  each window move the mouse or not. Each window is on or off by itself.
+- One window moves one mouse. A window that another mouse line has is refused.
+
+### The `MOUSE` command
+
+```
+pascal100> MOUSE if4:user1                    ; show the mouse
+if4:user1: mouse?window=pcv0
+protocol  microsoft
+windows   pcv0
+power     on (RTS and DTR are on)
+frame     1200 7N1 (correct)
+pending   dx 0, dy 0, 0 bytes not read
+buttons   none
+pascal100> MOUSE if4:user1 MOVE 10 -5         ; right 10, up 5
+pascal100> MOUSE if4:user1 CLICK L            ; the left button down, then up
+pascal100> MOUSE if4:user1 PRESS LR           ; hold the left and right buttons
+pascal100> MOUSE if4:user1 RELEASE LR
+pascal100> MOUSE if4:user1 WINDOW if4:user2 ON
+pascal100> MOUSE if4:user1 WINDOW pcv0 OFF
+```
+
+`+dx` is right and `+dy` is down. `CLICK` sends two packets: the button down, then up.
+`WINDOW` turns one window on or off while the machine runs. `SHOW` and `CONFIG SAVE` give the
+windows that are on now.
+
+### What the guest must do
+
+The mouse follows a real mouse on the cable:
+
+- **A Microsoft or Logitech mouse takes its power from RTS and DTR.** It sends nothing until the
+  guest turns both on. Motion that you give it before then is lost, as on a real mouse with no
+  power.
+- **When RTS goes off and comes on again, the mouse sends its ident**: `M` for Microsoft, `M3`
+  for Logitech. A Mouse Systems mouse has its own power and sends no ident.
+- **The unit must be at the frame of the mouse**: 1200 baud, 7N1 (8N1 for Mouse Systems). On a
+  unit at another frame, a real guest gets bad characters. pascal100 sends nothing, and the
+  monitor says why, once:
+
+  ```
+  if4:user1: mouse: the unit is set to 9600 8N1. A Microsoft mouse sends 1200 7N1, so the mouse sends nothing.
+  ```
+
+- **The mouse adds up motion while a packet is on the line.** It sends the next packet when the
+  guest has read the last one. A packet holds at most 127 steps on each axis, and the rest goes
+  in the next packet.
+- **What the guest writes to the mouse goes nowhere.** A mouse has no receiver.
+
+**A Microsoft mouse needs a unit that drives RTS and DTR.** The Interfacer 1, 3 and 4 and the
+System Support 1 do. The 6850 of the 2SIO has no DTR output, so a Microsoft mouse on a 2SIO
+gets no power, as on a real 2SIO. A Mouse Systems mouse works on any unit.
+
 ## Tap a line to a log file
 
 Add **`|FILE`** to any endpoint, and the program writes every byte that crosses the line, in
@@ -858,8 +955,9 @@ If the program cannot read your endpoint, it **refuses, and lists the forms that
 pascal100> CONNECT if1:a sockit:2323
 no endpoint 'sockit:2323'. Try: console | null | loopback | scripted | socket:PORT[?banner] | socket:HOST:PORT |
 telnet:PORT[?banner=off] | telnet:HOST:PORT | serial:DEVICE | pty[:LINK] |
-in:PATH | out:PATH | terminal[?emulation=vt100&size=80x24] | printer:QUEUE |
-<endpoint>|FILE | <endpoint>|socket:PORT | <endpoint>|pty[:LINK] |
+in:PATH | out:PATH | terminal[?emulation=vt100&size=80x24] |
+mouse[?protocol=microsoft&window=WIN] | printer:QUEUE | <endpoint>|FILE |
+<endpoint>|socket:PORT | <endpoint>|pty[:LINK] |
 <endpoint>|serial:DEVICE[?baud=N]
 ```
 

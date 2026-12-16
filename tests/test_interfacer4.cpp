@@ -7,6 +7,7 @@
 #include "core/clock.h"
 #include "core/machine.h"
 #include "core/statefile.h"
+#include "host/mouse_stream.h"
 #include "host/stream.h"
 
 using namespace altair;
@@ -248,6 +249,42 @@ users = "0-7"
         g.out(0x17, 1);
         CHECK(g.in(0x15) == 0x02, "port 15: RxRDY of user 1; the 4-7 board's nibble is clear");
         CHECK(g.in(0x10) == 'k', "and the data port reads it");
+    }
+
+    SECTION("Interfacer 4 -- a serial mouse on user 1: the ident, then a packet");
+    {
+        Rig g;
+        if (!g.hi) return;
+        std::string err;
+        CHECK(g.lo->connect("user1", "mouse", err), "CONNECT lo:user1 mouse");
+        auto* ms = dynamic_cast<MouseStream*>(g.lo->unitStream("user1"));
+        CHECK(ms != nullptr, "the unit holds a MouseStream");
+        if (!ms) return;
+        // A byte at 1200 baud takes about 8 ms: wait for RxRDY (status D1) a slice at a time.
+        auto next = [&]() -> int {
+            for (int i = 0; i < 400; ++i) {
+                if (g.in(0x11) & 0x02) return g.in(0x10);
+                g.runFor(100000);
+            }
+            return -1;
+        };
+        g.out(0x17, 1);     // select user 1
+        g.out(0x12, 0x4A);  // MR1: async 16x, 7 bits, no parity, 1 stop
+        g.out(0x12, 0x77);  // MR2: internal clocks, 1200 baud
+        CHECK(!ms->powered(), "RTS and DTR are still off: the mouse has no power");
+        ms->move(5, 5);
+        g.out(0x13, 0x27);  // command: RTS, RxEN, DTR, TxEN
+        CHECK(ms->powered() && ms->frameOk(), "the guest gave it power at 1200 7N1");
+        CHECK(next() == 'M', "the guest reads the ident M");
+        ms->move(10, -3);
+        CHECK(next() == 0x4C && next() == 0x0A && next() == 0x3D,
+              "then the packet: 4C 0A 3D (right 10, up 3); the motion before power is gone");
+        ms->click(kMouseLeft);
+        CHECK(next() == 0x60 && next() == 0 && next() == 0, "a click: down");
+        CHECK(next() == 0x40 && next() == 0 && next() == 0, "and up");
+        g.out(0x13, 0x07);  // RTS off
+        g.out(0x13, 0x27);  // and on
+        CHECK(next() == 'M', "RTS off and on: the ident again");
     }
 
     SECTION("Interfacer 4 -- J26 swaps the registers of users 0 and 2, not their status bits");
