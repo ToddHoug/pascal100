@@ -23,7 +23,7 @@ what the program is first, read [What pascal100 is](introduction.md).
 8. [Boards](boards.md): what each board is, and what it is for.
 9. [Disks](disks.md): `MOUNT`, disk formats, and the track buffer.
 10. [Serial ports, sockets and telnet](serial.md): how to connect a board to your terminal, a
-    TCP port or a real serial port.
+    TCP port, a real serial port or a serial mouse.
 11. [Moving files in and out](file-transfer.md): `HDIR`, `R` and `W` at the CP/M prompt.
 12. [Worked examples](examples.md): complete sessions, from start to end.
 13. [The MCP server](mcp.md): how an AI assistant controls the machine.
